@@ -16,7 +16,106 @@ const firebaseConfig = {
   messagingSenderId: "23840369680",
   appId: "1:23840369680:web:0ec69e2f99f2be288b6e95"
 };
+// Add inside App() in src/App.jsx
+useEffect(() => {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#import=')) return;
 
+    try {
+        const rawPayload = decodeURIComponent(hash.slice('#import='.length));
+        const incoming = JSON.parse(rawPayload);
+        if (!incoming || typeof incoming !== 'object') return;
+
+        const validTypes = ['Invoice', 'Quotation', 'Receipt'];
+        const docType = validTypes.includes(incoming.documentType) ? incoming.documentType : 'Invoice';
+        const defaultTemplate = brandingSettings.defaultTemplateStyle || 'StyleA';
+
+        const lastDoc = documentLedger
+            .filter((d) => d.documentDetails?.docNo?.startsWith('RS'))
+            .sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo))[0];
+
+        let nextSeq = 1;
+        if (lastDoc?.documentDetails?.docNo) {
+            const parts = lastDoc.documentDetails.docNo.split('-');
+            const parsedSeq = parseInt(parts[parts.length - 1], 10);
+            if (!Number.isNaN(parsedSeq)) nextSeq = parsedSeq + 1;
+        }
+
+        const generatedDocNo = incoming.documentDetails?.docNo || generateDateBasedID('RS', nextSeq);
+        const rawItems = Array.isArray(incoming.lineItems) && incoming.lineItems.length > 0
+            ? incoming.lineItems
+            : [{ description: 'Service / Product', qty: 1, unitPrice: 0, amount: 0 }];
+
+        const normalizedItems = rawItems.map((item) => {
+            const qty = parseFloat(item.qty) || 1;
+            const unitPrice = parseFloat(item.unitPrice) || 0;
+            return {
+                description: String(item.description || 'Line Item'),
+                qty,
+                unitPrice,
+                amount: qty * unitPrice,
+            };
+        });
+
+        const taxRate = parseFloat(incoming.totals?.taxRate ?? 15) || 0;
+        const computedTotals = recalculateTotals(normalizedItems, taxRate);
+
+        const clientDetails = {
+            ...initialClient,
+            ...(incoming.clientDetails || {}),
+            id: incoming.clientDetails?.id || 'NEW-CLIENT',
+        };
+
+        const importedDoc = {
+            ...initialData(docType, generatedDocNo, incoming.templateStyle || defaultTemplate),
+            id: generatedDocNo,
+            documentType: docType,
+            status: incoming.status || (docType === 'Receipt' ? 'Paid' : docType === 'Quotation' ? 'Pending' : 'Outstanding'),
+            templateStyle: incoming.templateStyle || defaultTemplate,
+            documentDetails: {
+                ...initialData(docType, generatedDocNo, defaultTemplate).documentDetails,
+                ...(incoming.documentDetails || {}),
+                docNo: generatedDocNo,
+                date: incoming.documentDetails?.date || new Date().toISOString().split('T')[0],
+                isPaid: docType === 'Receipt' || Boolean(incoming.documentDetails?.isPaid),
+                stampText: docType === 'Receipt' ? (incoming.documentDetails?.stampText || 'RECEIPT - PAID') : '',
+            },
+            clientDetails,
+            lineItems: normalizedItems,
+            totals: computedTotals,
+        };
+
+        setDocumentLedger((prev) => {
+            const withoutDup = prev.filter((d) => d.id !== importedDoc.id && d.documentDetails?.docNo !== generatedDocNo);
+            return [...withoutDup, importedDoc].sort((a, b) =>
+                a.documentDetails.docNo.localeCompare(b.documentDetails.docNo)
+            );
+        });
+
+        if (clientDetails.name && clientDetails.name !== 'New Client Name') {
+            setCustomerList((prev) => {
+                const exists = prev.some(
+                    (c) =>
+                        (clientDetails.id !== 'NEW-CLIENT' && c.id === clientDetails.id) ||
+                        c.name.toLowerCase() === clientDetails.name.toLowerCase()
+                );
+                if (exists) return prev;
+                const newCustId = clientDetails.id !== 'NEW-CLIENT'
+                    ? clientDetails.id
+                    : generateDateBasedID('RS', prev.length + 1);
+                return [...prev, { ...clientDetails, id: newCustId }];
+            });
+        }
+
+        setCurrentDoc(importedDoc);
+        setSectionTitle(docType === 'Quotation' ? 'Quotations' : `${docType}s`);
+        setIsEditable(true);
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        showModal(`Imported ${docType} ${generatedDocNo} from Jarvis.`);
+    } catch (err) {
+        console.error('Failed to import ledger payload from URL hash:', err);
+    }
+}, []); // eslint-disable-line react-hooks/exhaustive-deps
 // 2. INITIALIZE FIREBASE
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
