@@ -784,4 +784,1502 @@ const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
         <div id="document-template" className="relative bg-white p-4 sm:p-10 max-w-4xl mx-auto shadow-2xl border border-gray-900 rounded-lg print:p-6 print:max-w-full print:mx-0 print:shadow-none print:border-none">
 
             {currentDoc.documentDetails.isPaid && currentDoc.documentType === 'Receipt' && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                    <span className="text-8xl font-black text-gray-900 opacity-10 transform -rotate-12 select-none border-4 border-gray-900 p-8 rounded-xl shadow-2xl">
+                        {currentDoc.documentDetails.stampText}
+                    </span>
+                </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row justify-between items-start mb-8">
+                <div className="flex flex-col items-start max-w-sm mb-4 sm:mb-0">
+                    <h2 className="text-4xl font-extrabold mb-4 uppercase text-gray-900">
+                        {currentDoc.documentType}
+                    </h2>
+                </div>
+
+                <div className="text-left sm:text-right space-y-2 text-sm w-full sm:w-70">
+                    <div className="flex flex-col items-end">
+                        <img
+                            src={logoUrl}
+                            alt="Company Logo"
+                            className="w-auto max-w-[150px] max-h-[70px] rounded-lg object-contain"
+                            onError={(e) => { e.target.onerror = null; e.target.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='70'><rect width='150' height='70' fill='%23ccc'/><text x='75' y='40' font-size='12' text-anchor='middle' fill='%23666'>Logo Missing</text></svg>"; }}
+                        />
+                        <p className="text-xl font-bold text-gray-900 mt-2">{companyName}</p>
+                        <p className="text-xs">{companyInfo.address}</p>
+                        <p className="text-xs">Phone: {companyInfo.phone}</p>
+                        <p className="text-xs">Email: {companyInfo.email}</p>
+                        <p className="text-xs">Vat No. {companyInfo.vatNo}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 border border-gray-900 bg-white rounded-lg mb-8">
+                <div className='col-span-1'>
+                    <p className="text-xs font-bold text-gray-700 uppercase">DOC NO</p>
+                    <EditableDocInput
+                        value={currentDoc.documentDetails.docNo}
+                        onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
+                        className="font-bold text-sm mt-1"
+                    />
+                </div>
+                <div className='col-span-1'>
+                    <p className="text-xs font-bold text-gray-700 uppercase">CUSTOMER ID</p>
+                    <EditableDocInput
+                        value={currentDoc.clientDetails.id}
+                        className="font-bold text-sm mt-1"
+                        readOnly={true}
+                    />
+                </div>
+                <div className='col-span-1'>
+                    <p className="text-xs font-bold text-gray-700 uppercase">DATE</p>
+                    <EditableDocInput
+                        type="date"
+                        value={currentDoc.documentDetails.date}
+                        onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'date', e.target.value)}
+                        className="font-bold text-sm mt-1"
+                    />
+                </div>
+                <div className='col-span-1'>
+                    <p className="text-xs font-bold text-gray-700 uppercase">TERMS</p>
+                    <EditableDocInput
+                        value={currentDoc.documentDetails.terms}
+                        onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
+                        className="font-bold text-sm mt-1"
+                    />
+                </div>
+            </div>
+
+            <ClientDetailsBlock
+                details={currentDoc.clientDetails}
+                isEditable={isEditable}
+                onDetailChange={handleTemplateDetailChange}
+                customers={customerList}
+                onSelectCustomer={handleSelectCustomer}
+                brandingSettings={brandingSettings}
+                style="monotone"
+            />
+
+            <LineItemsTable
+                items={currentDoc.lineItems}
+                isEditable={isEditable}
+                onItemChange={handleLineItemChange}
+                onDeleteItem={handleDeleteItem}
+                onAddItem={handleAddItem}
+                brandingSettings={brandingSettings}
+                style="monotone"
+            />
+
+            <div className='max-w-full mx-auto'>
+                <TotalsSummary
+                    totals={currentDoc.totals}
+                    isEditable={isEditable}
+                    onTotalChange={(key, value) => handleTemplateDetailChange('totals', key, value)}
+                    brandingSettings={brandingSettings}
+                    style="monotone"
+                />
+            </div>
+
+            <hr className="my-6 border-gray-900" />
+
+            <div className="flex flex-col sm:flex-row justify-between items-start text-xs space-y-4 sm:space-y-0">
+                <div>
+                    <h3 className="text-sm font-bold mb-2 uppercase text-gray-900">Payment Details</h3>
+                    <EditableFooterInput label="Account Holder" section="brandingSettings.paymentDetails" fieldKey="accountHolder" value={paymentDetails.accountHolder} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    <EditableFooterInput label="Bank" section="brandingSettings.paymentDetails" fieldKey="bankName" value={paymentDetails.bankName} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    <EditableFooterInput label="Account Number" section="brandingSettings.paymentDetails" fieldKey="accountNumber" value={paymentDetails.accountNumber} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    <EditableFooterInput label="Note" section="brandingSettings.paymentDetails" fieldKey="paymentNote" value={paymentDetails.paymentNote} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                </div>
+
+                <div className="text-left sm:text-right">
+                    <h3 className="text-sm font-bold mb-2 uppercase text-gray-900">Contact Person Details</h3>
+                    <EditableFooterInput label="Contact" section="brandingSettings.contactDetails" fieldKey="contactName" value={contactDetails.contactName} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    <EditableFooterInput label="Phone" section="brandingSettings.contactDetails" fieldKey="contactPhone" value={contactDetails.contactPhone} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    <EditableFooterInput label="Email" section="brandingSettings.contactDetails" fieldKey="contactEmail" value={contactDetails.contactEmail} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+
+                    <div className='mt-4'>
+                        <h3 className="text-sm font-bold mb-2 uppercase text-gray-900">Thank You Note</h3>
+                        <EditableFooterInput label="Note" section="brandingSettings.contactDetails" fieldKey="thankYouNote" value={contactDetails.thankYouNote} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} primaryColor={'#000'} />
+                    </div>
+                </div>
+            </div>
+
+            <div className='h-4 print:h-0'></div>
+        </div>
+    );
+};
+
+
+// -------------------------------------------------------------
+// Template Component 4: TemplateStyleD (Vibrant Left Bar)
+// -------------------------------------------------------------
+const TemplateStyleD = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
+    const { primaryColor, accentColor, logoUrl, companyName, companyInfo, paymentDetails, contactDetails } = brandingSettings;
+
+    return (
+        <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-2xl rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none print:border-none">
+
+            {currentDoc.documentDetails.isPaid && currentDoc.documentType === 'Receipt' && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                    <span className="text-8xl font-black text-green-500 opacity-20 transform -rotate-12 select-none border-4 border-green-500 p-8 rounded-xl shadow-2xl">
+                        {currentDoc.documentDetails.stampText}
+                    </span>
+                </div>
+            )}
+
+            <div className="flex">
+                <div className="w-48 p-4 text-white flex flex-col justify-start space-y-4" style={{ backgroundColor: primaryColor, minHeight: '800px' }}>
+                    <h2 className="text-xl font-extrabold uppercase mb-2">{companyName}</h2>
+
+                    <div className="text-sm space-y-1">
+                        <p className="font-semibold">{companyInfo.address}</p>
+                        <p>Phone: {companyInfo.phone}</p>
+                        <p>Email: {companyInfo.email}</p>
+                        <p>VAT No: {companyInfo.vatNo}</p>
+                    </div>
+
+                    <div className="mt-8 pt-4 border-t border-white/50 text-sm space-y-1">
+                        <p className="font-semibold uppercase">Details:</p>
+                        <p>Doc No: {currentDoc.documentDetails.docNo}</p>
+                        <p>Date: {currentDoc.documentDetails.date}</p>
+                        <p>Terms: {currentDoc.documentDetails.terms}</p>
+                    </div>
+
+                    <img
+                        src={logoUrl}
+                        alt="Company Logo"
+                        className="w-auto max-w-[120px] max-h-[60px] object-contain rounded-lg mt-auto mb-4"
+                        onError={(e) => { e.target.onerror = null; e.target.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><rect width='120' height='60' fill='%23aaa'/><text x='60' y='35' font-size='10' text-anchor='middle' fill='%23666'>Logo</text></svg>"; }}
+                    />
+                </div>
+
+                <div className="flex-1 p-4 sm:p-10">
+                    <div className="flex justify-between items-start mb-8 border-b-2 pb-4" style={{ borderBottomColor: accentColor }}>
+                        <h1 className="text-4xl font-extrabold uppercase" style={{ color: primaryColor }}>
+                            {currentDoc.documentType}
+                        </h1>
+                        <div className="text-right text-sm">
+                            <p className="font-bold">Customer ID: {currentDoc.clientDetails.id}</p>
+                            <p className="font-bold">Total Due: <span className='text-xl' style={{ color: primaryColor }}>{formatCurrency(currentDoc.totals.totalDue)}</span></p>
+                        </div>
+                    </div>
+
+                    <ClientDetailsBlock
+                        details={currentDoc.clientDetails}
+                        isEditable={isEditable}
+                        onDetailChange={handleTemplateDetailChange}
+                        customers={customerList}
+                        onSelectCustomer={handleSelectCustomer}
+                        brandingSettings={brandingSettings}
+                    />
+
+                    <LineItemsTable
+                        items={currentDoc.lineItems}
+                        isEditable={isEditable}
+                        onItemChange={handleLineItemChange}
+                        onDeleteItem={handleDeleteItem}
+                        onAddItem={handleAddItem}
+                        brandingSettings={brandingSettings}
+                        style="modern"
+                    />
+
+                    <div className='max-w-full mx-auto'>
+                        <TotalsSummary
+                            totals={currentDoc.totals}
+                            isEditable={isEditable}
+                            onTotalChange={(key, value) => handleTemplateDetailChange('totals', key, value)}
+                            brandingSettings={brandingSettings}
+                        />
+                    </div>
+
+                    <hr className="my-6 border-gray-300" />
+                    <div className="flex justify-between items-start text-xs space-y-4 sm:space-y-0">
+                        <div>
+                            <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Payment Instructions</h3>
+                            <p>Bank: {paymentDetails.bankName}</p>
+                            <p>Account: {paymentDetails.accountNumber}</p>
+                            <p className='font-semibold mt-1'>{paymentDetails.paymentNote}</p>
+                        </div>
+                        <div className="text-right">
+                            <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Contact</h3>
+                            <p>{contactDetails.contactName}</p>
+                            <p>{contactDetails.contactPhone}</p>
+                            <p>{contactDetails.contactEmail}</p>
+                        </div>
+                    </div>
+
+                    <div className='h-4 print:h-0'></div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+// -------------------------------------------------------------
+// Template Component 5: TemplateStyleE (Solid Header Block)
+// -------------------------------------------------------------
+const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
+    const { primaryColor, logoUrl, companyName, companyInfo, paymentDetails, contactDetails } = brandingSettings;
+
+    const EditableDocInput = ({ value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
+        <input
+            type={type}
+            value={value}
+            onChange={onChange}
+            className={`w-full font-normal p-0.5 text-xs text-gray-700 ${className} ${isEditable ? 'border-b border-gray-300 focus:outline-none bg-transparent' : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
+            style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
+            readOnly={!isEditable || readOnly}
+        />
+    );
+
+    return (
+        <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-2xl border border-gray-200 rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none print:border-none">
+
+            {currentDoc.documentDetails.isPaid && currentDoc.documentType === 'Receipt' && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                    <span className="text-8xl font-black text-green-500 opacity-20 transform -rotate-12 select-none border-4 border-green-500 p-8 rounded-xl shadow-2xl">
+                        {currentDoc.documentDetails.stampText}
+                    </span>
+                </div>
+            )}
+
+            <div className="p-6 sm:p-8 text-white flex justify-between items-center" style={{ backgroundColor: primaryColor }}>
+                <div className="flex items-center space-x-6">
+                    <img
+                        src={logoUrl}
+                        alt="Company Logo"
+                        className="w-auto max-w-[100px] max-h-[50px] object-contain rounded-lg"
+                        onError={(e) => { e.target.onerror = null; e.target.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='50'><rect width='100' height='50' fill='%23aaa'/><text x='50' y='30' font-size='10' text-anchor='middle' fill='%23fff'>Logo</text></svg>"; }}
+                    />
+                    <div>
+                        <h1 className="text-3xl font-extrabold uppercase">{currentDoc.documentType}</h1>
+                        <p className='text-sm font-semibold'>{companyName}</p>
+                    </div>
+                </div>
+
+                <div className="text-right">
+                    <p className='text-sm font-bold uppercase'>Doc No:</p>
+                    <EditableDocInput
+                        value={currentDoc.documentDetails.docNo}
+                        onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
+                        className="inline w-auto ml-1 font-bold text-lg text-white"
+                        style={{ borderBottomColor: 'white' }}
+                    />
+                </div>
+            </div>
+
+            <div className="p-4 sm:p-8">
+                <div className="flex flex-col sm:flex-row justify-between mb-8 space-y-6 sm:space-y-0">
+                    <div className="text-xs space-y-1 p-3 border border-gray-300 rounded-lg">
+                        <h3 className="font-bold text-gray-700 uppercase mb-1">Our Details</h3>
+                        <p>{companyInfo.address}</p>
+                        <p>Tel: {companyInfo.phone} | Email: {companyInfo.email}</p>
+                        <p>VAT No: {companyInfo.vatNo}</p>
+                    </div>
+
+                    <div className='sm:w-1/2'>
+                        <ClientDetailsBlock
+                            details={currentDoc.clientDetails}
+                            isEditable={isEditable}
+                            onDetailChange={handleTemplateDetailChange}
+                            customers={customerList}
+                            onSelectCustomer={handleSelectCustomer}
+                            brandingSettings={brandingSettings}
+                            style="minimal"
+                        />
+                    </div>
+                </div>
+
+                <div className="flex justify-end mb-8">
+                    <div className='flex space-x-4 text-xs font-semibold p-3 border border-gray-300 rounded-lg'>
+                        <p>Date:
+                            <EditableDocInput
+                                type="date"
+                                value={currentDoc.documentDetails.date}
+                                onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'date', e.target.value)}
+                                className="inline w-auto ml-1"
+                            />
+                        </p>
+                        <p>Terms:
+                            <EditableDocInput
+                                value={currentDoc.documentDetails.terms}
+                                onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
+                                className="inline w-auto ml-1"
+                            />
+                        </p>
+                    </div>
+                </div>
+
+                <LineItemsTable
+                    items={currentDoc.lineItems}
+                    isEditable={isEditable}
+                    onItemChange={handleLineItemChange}
+                    onDeleteItem={handleDeleteItem}
+                    onAddItem={handleAddItem}
+                    brandingSettings={brandingSettings}
+                    style="modern"
+                />
+
+                <div className='max-w-full mx-auto mt-8'>
+                    <TotalsSummary
+                        totals={currentDoc.totals}
+                        isEditable={isEditable}
+                        onTotalChange={(key, value) => handleTemplateDetailChange('totals', key, value)}
+                        brandingSettings={brandingSettings}
+                    />
+                </div>
+
+                <hr className="my-6 border-gray-300" />
+                <div className="text-xs">
+                    <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Payment Details</h3>
+                    <p className='font-semibold'>{paymentDetails.accountHolder} ({paymentDetails.bankName}) - Acc No: {paymentDetails.accountNumber}</p>
+                    <p className='mt-1'>{paymentDetails.paymentNote}</p>
+
+                    <div className='mt-4'>
+                        <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Contact / Note</h3>
+                        <p>{contactDetails.contactName} - {contactDetails.contactPhone} / {contactDetails.contactEmail}</p>
+                        <p className='font-semibold mt-1'>{contactDetails.thankYouNote}</p>
+                    </div>
+                </div>
+
+                <div className='h-4 print:h-0'></div>
+            </div>
+        </div>
+    );
+};
+
+
+// -------------------------------------------------------------
+// Branding Settings Modal Component
+// -------------------------------------------------------------
+const BrandingSettingsModal = ({ isOpen, onClose, brandingSettings, handleBrandingChange, handleTemplateDetailChange, handleLogoFileUpload, logoInputRef }) => {
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-start justify-center p-4 sm:p-8 z-50 overflow-y-auto">
+            <div className="bg-white p-6 sm:p-8 rounded-xl shadow-2xl w-full max-w-2xl mt-8 mb-8">
+                <div className="flex justify-between items-center mb-6 border-b pb-4">
+                    <h2 className="text-2xl font-bold" style={{ color: brandingSettings.primaryColor }}>
+                        <Settings size={24} className="inline mr-2" /> Branding Settings
+                    </h2>
+                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+                        <X size={24} />
+                    </button>
+                </div>
+
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">Company Name:</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.companyName}
+                                onChange={(e) => handleBrandingChange('companyName', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-600 mb-1">Office Address</label>
+                                <input
+                                    type="text"
+                                    value={brandingSettings.companyInfo.address}
+                                    onChange={(e) => handleTemplateDetailChange('brandingSettings.companyInfo', 'address', e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-600 mb-1">Phone Number</label>
+                                <input
+                                    type="text"
+                                    value={brandingSettings.companyInfo.phone}
+                                    onChange={(e) => handleTemplateDetailChange('brandingSettings.companyInfo', 'phone', e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-600 mb-1">Company Email</label>
+                                <input
+                                    type="email"
+                                    value={brandingSettings.companyInfo.email}
+                                    onChange={(e) => handleTemplateDetailChange('brandingSettings.companyInfo', 'email', e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-600 mb-1">VAT Number</label>
+                                <input
+                                    type="text"
+                                    value={brandingSettings.companyInfo.vatNo}
+                                    onChange={(e) => handleTemplateDetailChange('brandingSettings.companyInfo', 'vatNo', e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mb-4 border-t pt-4">
+                        <h5 className="text-xs font-bold text-gray-700 mb-2">Company Logo</h5>
+                        <div className='flex items-end justify-between'>
+                            <button
+                                onClick={() => logoInputRef.current.click()}
+                                className='flex items-center text-white py-2 px-3 rounded-lg text-sm hover:opacity-80 transition'
+                                style={{ backgroundColor: brandingSettings.primaryColor }}
+                            >
+                                Upload File
+                            </button>
+                            <img src={brandingSettings.logoUrl} alt="Current Logo" className='w-12 h-12 object-contain border rounded' />
+                        </div>
+                        <input type="file" ref={logoInputRef} onChange={handleLogoFileUpload} className="hidden" accept="image/*" />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t pt-4">
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+                                <span className='mr-2'>Primary Theme Color:</span>
+                                <span className='text-gray-400'>({brandingSettings.primaryColor})</span>
+                            </label>
+                            <input
+                                type="color"
+                                value={brandingSettings.primaryColor}
+                                onChange={(e) => handleBrandingChange('primaryColor', e.target.value)}
+                                className="w-full h-10 p-1 border border-gray-300 rounded-lg cursor-pointer"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center">
+                                <span className='mr-2'>Accent Theme Color:</span>
+                                <span className='text-gray-400'>({brandingSettings.accentColor})</span>
+                            </label>
+                            <input
+                                type="color"
+                                value={brandingSettings.accentColor}
+                                onChange={(e) => handleBrandingChange('accentColor', e.target.value)}
+                                className="w-full h-10 p-1 border border-gray-300 rounded-lg cursor-pointer"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="border-t pt-4">
+                        <h5 className="text-xs font-bold text-gray-700 mb-2">Default Document Template</h5>
+                        <label className="block text-xs font-semibold text-gray-700 mb-1">Select Default Template:</label>
+                        <div className="relative">
+                            <select
+                                value={brandingSettings.defaultTemplateStyle}
+                                onChange={(e) => handleBrandingChange('defaultTemplateStyle', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm appearance-none pr-8 focus:ring-1 focus:border-1 cursor-pointer"
+                            >
+                                {TemplateOptions.map(option => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.name}: {option.description}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none text-gray-400" />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 border-t pt-4">
+                        <div>
+                            <h5 className="text-sm font-bold" style={{ color: brandingSettings.primaryColor }}>Default Payment Details</h5>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Account Holder:</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.paymentDetails.accountHolder}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.paymentDetails', 'accountHolder', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Bank Name:</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.paymentDetails.bankName}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.paymentDetails', 'bankName', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Account Number:</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.paymentDetails.accountNumber}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.paymentDetails', 'accountNumber', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Payment Note:</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.paymentDetails.paymentNote}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.paymentDetails', 'paymentNote', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                        </div>
+
+                        <div>
+                            <h5 className="text-sm font-bold" style={{ color: brandingSettings.primaryColor }}>Default Contact Details</h5>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Contact Name (for doc):</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.contactDetails.contactName}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.contactDetails', 'contactName', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                            <label className="block text-xs font-semibold text-gray-700 mb-1 mt-2">Thank You Note (Modern Style Footer):</label>
+                            <input
+                                type="text"
+                                value={brandingSettings.contactDetails.thankYouNote}
+                                onChange={(e) => handleTemplateDetailChange('brandingSettings.contactDetails', 'thankYouNote', e.target.value)}
+                                className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                            />
+                            <div className='mt-4'>
+                                <h5 className="text-sm font-bold" style={{ color: brandingSettings.primaryColor }}>Simple Style: Thank You Note</h5>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">Note (Simple Style Footer):</label>
+                                <input
+                                    type="text"
+                                    value={brandingSettings.templateBThankYou}
+                                    onChange={(e) => handleBrandingChange('templateBThankYou', e.target.value)}
+                                    className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:border-1"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="mt-8 flex justify-end">
+                    <button
+                        onClick={onClose}
+                        className="text-white py-2 px-6 rounded-lg font-semibold hover:opacity-90 transition"
+                        style={{ backgroundColor: brandingSettings.primaryColor }}
+                    >
+                        Close & Apply
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+// -------------------------------------------------------------
+// Main App Component
+// -------------------------------------------------------------
+const App = () => {
+    // --- STATE MANAGEMENT ---
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [userId, setUserId] = useState('UNAUTHENTICATED');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [loginError, setLoginError] = useState('');
+
+    // Document & Ledger State (using local storage for persistence)
+    const [brandingSettings, setBrandingSettings] = useState(() =>
+        getInitialState('brandingSettings', defaultBrandingSettings)
+    );
+    const [currentDoc, setCurrentDoc] = useState(() =>
+        getInitialState('currentDoc', initialData('Invoice', null, brandingSettings.defaultTemplateStyle))
+    );
+    const [documentLedger, setDocumentLedger] = useState(() =>
+        getInitialState('documentLedger', sampleLedger)
+    );
+    const [customerList, setCustomerList] = useState(() =>
+        getInitialState('customerList', tempSampleCustomers)
+    );
+
+    // UI State
+    const [sectionTitle, setSectionTitle] = useState('Invoices');
+    const [isEditable, setIsEditable] = useState(true);
+    const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const [isBrandingSettingsOpen, setIsBrandingSettingsOpen] = useState(false);
+    const [modal, setModal] = useState({ isVisible: false, message: '' });
+    const [isEditButtonHovered, setIsEditButtonHovered] = useState(false);
+
+    // Refs for file inputs
+    const logoInputRef = useRef(null);
+    const fileInputRef = useRef(null);
+
+    const showModal = useCallback((message) => {
+        setModal({ isVisible: true, message });
+    }, []);
+
+
+    // --- UTILITIES / CALCULATIONS ---
+
+    const recalculateTotals = (items, taxRate) => {
+        const subtotal = items.reduce((sum, item) => sum + (item.qty * item.unitPrice), 0);
+        const tax = subtotal * (taxRate / 100);
+        const totalDue = subtotal + tax;
+        return { subtotal, taxRate, tax, totalDue };
+    };
+
+
+    // --- HANDLERS ---
+
+    const handleBrandingChange = (key, value) => {
+        setBrandingSettings(prevSettings => {
+            let newSettings = { ...prevSettings };
+            if (key.includes('.')) {
+                const parts = key.split('.');
+                const rootKey = parts[0];
+                const subKey = parts[1];
+                newSettings[rootKey] = {
+                    ...newSettings[rootKey],
+                    [subKey]: value,
+                };
+            } else {
+                newSettings[key] = value;
+            }
+            return newSettings;
+        });
+
+        if (key === 'defaultTemplateStyle') {
+            setCurrentDoc(prevDoc => ({
+                ...prevDoc,
+                templateStyle: value,
+            }));
+        }
+    };
+
+    const handleTemplateDetailChange = (section, key, value) => {
+        if (section.startsWith('brandingSettings')) {
+            if (section.split('.').length > 1) {
+                const parts = section.split('.');
+                const keyPath = `${parts[1]}.${key}`;
+                handleBrandingChange(keyPath, value);
+            } else {
+                handleBrandingChange(key, value);
+            }
+            return;
+        }
+
+        setCurrentDoc(prevDoc => {
+            const newDoc = { ...prevDoc };
+            newDoc[section] = { ...newDoc[section], [key]: value };
+
+            if (section === 'totals') {
+                if (key === 'taxRate') {
+                    return { ...newDoc, totals: recalculateTotals(newDoc.lineItems, parseFloat(value) || 0) };
+                }
+            }
+
+            return newDoc;
+        });
+    };
+
+    const handleTemplateStyleChange = (value) => {
+        setCurrentDoc(prevDoc => ({
+            ...prevDoc,
+            templateStyle: value
+        }));
+        handleBrandingChange('defaultTemplateStyle', value);
+    };
+
+    const handleLineItemChange = (index, key, value) => {
+        setCurrentDoc(prevDoc => {
+            const newItems = [...prevDoc.lineItems];
+            const updatedValue = key === 'qty' || key === 'unitPrice' ? parseFloat(value) || 0 : value;
+
+            newItems[index] = { ...newItems[index], [key]: updatedValue };
+
+            if (key === 'qty' || key === 'unitPrice') {
+                newItems[index].amount = newItems[index].qty * newItems[index].unitPrice;
+            }
+
+            const newTotals = recalculateTotals(newItems, prevDoc.totals.taxRate);
+
+            return { ...prevDoc, lineItems: newItems, totals: newTotals };
+        });
+    };
+
+    const handleDeleteItem = (index) => {
+        setCurrentDoc(prevDoc => {
+            const newItems = prevDoc.lineItems.filter((_, i) => i !== index);
+            const newTotals = recalculateTotals(newItems, prevDoc.totals.taxRate);
+            return { ...prevDoc, lineItems: newItems, totals: newTotals };
+        });
+    };
+
+    const handleAddItem = () => {
+        setCurrentDoc(prevDoc => {
+            const newItems = [...prevDoc.lineItems, { description: '', qty: 1, unitPrice: 0.00, amount: 0.00 }];
+            return { ...prevDoc, lineItems: newItems };
+        });
+    };
+
+    const handleSaveDocument = () => {
+        if (!currentDoc.documentDetails.docNo || !currentDoc.clientDetails.name || currentDoc.lineItems.length === 0) {
+            showModal('Error: Document Number, Client Name, and at least one Line Item are required to save.');
+            return;
+        }
+
+        const isExisting = documentLedger.some(doc => doc.id === currentDoc.id);
+
+        setDocumentLedger(prevLedger => {
+            const filteredLedger = prevLedger.filter(doc => doc.id !== currentDoc.id);
+            const finalizedDoc = {
+                ...currentDoc,
+                totals: recalculateTotals(currentDoc.lineItems, currentDoc.totals.taxRate)
+            };
+            return [...filteredLedger, finalizedDoc].sort((a, b) =>
+                a.documentDetails.docNo.localeCompare(b.documentDetails.docNo)
+            );
+        });
+
+        const customerExists = customerList.some(c => c.id === currentDoc.clientDetails.id && c.id !== 'NEW-CLIENT');
+
+        if (currentDoc.clientDetails.id === 'NEW-CLIENT') {
+            const newCustomerId = generateDateBasedID('CUST', customerList.length + 1);
+            setCurrentDoc(prevDoc => ({
+                ...prevDoc,
+                clientDetails: {
+                    ...prevDoc.clientDetails,
+                    id: newCustomerId
+                }
+            }));
+            setCustomerList(prevList => [...prevList, { ...currentDoc.clientDetails, id: newCustomerId }]);
+        } else if (customerExists) {
+            setCustomerList(prevList => prevList.map(c =>
+                c.id === currentDoc.clientDetails.id ? currentDoc.clientDetails : c
+            ));
+        }
+
+        showModal(isExisting ? 'Document updated successfully!' : 'New document saved to ledger!');
+        setIsEditable(false);
+    };
+
+    const handleNewDocument = (docType) => {
+        const lastDoc = documentLedger
+            .filter(doc => doc.documentDetails.docNo.startsWith('RS'))
+            .sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo))[0];
+
+        let sequenceNum = 1;
+        if (lastDoc) {
+            const parts = lastDoc.documentDetails.docNo.split('-');
+            sequenceNum = parseInt(parts[parts.length - 1], 10) + 1;
+        }
+
+        const newDocId = generateDateBasedID('RS', sequenceNum);
+        const defaultTemplate = brandingSettings.defaultTemplateStyle || 'StyleA';
+
+        const newDoc = initialData(docType, newDocId, defaultTemplate);
+        newDoc.documentDetails.docNo = newDocId;
+
+        setCurrentDoc(newDoc);
+        setSectionTitle(docType + 's');
+        setIsEditable(true);
+        setIsDropdownOpen(false);
+        setIsSidebarOpen(false);
+        showModal(`New ${docType} started.`);
+    };
+
+    const loadDocumentFromLedger = (docId) => {
+        const docToLoad = documentLedger.find(doc => doc.id === docId);
+        if (docToLoad) {
+            const safeDocToLoad = {
+                ...docToLoad,
+                templateStyle: docToLoad.templateStyle || brandingSettings.defaultTemplateStyle || 'StyleA',
+            };
+            setCurrentDoc(safeDocToLoad);
+            setIsEditable(false);
+            setIsSidebarOpen(false);
+        }
+    };
+
+    const loadCustomerFromList = (customerId) => {
+        const customerToLoad = customerList.find(c => c.id === customerId);
+        if (customerToLoad) {
+            const defaultTemplate = brandingSettings.defaultTemplateStyle || 'StyleA';
+            const newDoc = initialData('Invoice', null, defaultTemplate);
+            newDoc.clientDetails = customerToLoad;
+            setCurrentDoc(newDoc);
+            setSectionTitle('Invoices');
+            setIsEditable(true);
+            setIsSidebarOpen(false);
+            showModal(`New Invoice started for client ${customerToLoad.name}.`);
+        }
+    };
+
+    const markAsPaid = () => {
+        if (currentDoc.documentType === 'Receipt') return;
+
+        setCurrentDoc(prevDoc => {
+            const updatedDoc = {
+                ...prevDoc,
+                documentType: 'Receipt',
+                status: 'Paid',
+                documentDetails: {
+                    ...prevDoc.documentDetails,
+                    isPaid: true,
+                    stampText: 'RECEIPT - PAID',
+                },
+            };
+            setDocumentLedger(prevLedger => {
+                const filteredLedger = prevLedger.filter(doc => doc.id !== prevDoc.id);
+                return [...filteredLedger, updatedDoc].sort((a, b) =>
+                    a.documentDetails.docNo.localeCompare(b.documentDetails.docNo)
+                );
+            });
+            showModal(`Document ${prevDoc.documentDetails.docNo} marked as Paid and converted to Receipt.`);
+            return updatedDoc;
+        });
+
+        setIsEditable(false);
+    };
+
+    const handleDeleteDocument = () => {
+        if (window.confirm(`Are you sure you want to permanently delete document ${currentDoc.documentDetails.docNo}? This cannot be undone.`)) {
+            setDocumentLedger(prevLedger => prevLedger.filter(doc => doc.id !== currentDoc.id));
+            setCurrentDoc(initialData('Invoice', null, brandingSettings.defaultTemplateStyle));
+            setIsEditable(true);
+            showModal(`Document ${currentDoc.documentDetails.docNo} deleted.`);
+        }
+    };
+
+    const handleLogin = async (e) => {
+        e.preventDefault();
+        setLoginError('');
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+            showModal('Login successful!');
+            setEmail('');
+            setPassword('');
+        } catch (error) {
+            console.error("Firebase Login Error:", error);
+            const errorMessage = error.code === 'auth/invalid-credential' ?
+                'Invalid email or password. Please try again.' : error.message;
+            setLoginError(errorMessage);
+        }
+    };
+
+    const handleLogout = async () => {
+        try {
+            await signOut(auth);
+            showModal('Logged out successfully.');
+        } catch (error) {
+            console.error("Firebase Logout Error:", error.message);
+            showModal('Error logging out.');
+        }
+    };
+
+    // Firebase Auth Listener
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            if (user) {
+                setIsLoggedIn(true);
+                setUserId(user.uid);
+            } else {
+                setIsLoggedIn(false);
+                setUserId('UNAUTHENTICATED');
+            }
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    // Local Storage Persistence Hooks
+    useEffect(() => {
+        localStorage.setItem('documentLedger', JSON.stringify(documentLedger));
+        localStorage.setItem('customerList', JSON.stringify(customerList));
+    }, [documentLedger, customerList]);
+
+    useEffect(() => {
+        localStorage.setItem('brandingSettings', JSON.stringify(brandingSettings));
+    }, [brandingSettings]);
+
+    useEffect(() => {
+        localStorage.setItem('currentDoc', JSON.stringify(currentDoc));
+    }, [currentDoc]);
+
+    // URL Hash Import Hook (#import=<encoded-json> from jarvis-interface-2.0)
+    useEffect(() => {
+        const hash = window.location.hash || '';
+        if (!hash.startsWith('#import=')) return;
+
+        try {
+            const rawPayload = decodeURIComponent(hash.slice('#import='.length));
+            const incoming = JSON.parse(rawPayload);
+            if (!incoming || typeof incoming !== 'object') return;
+
+            const validTypes = ['Invoice', 'Quotation', 'Receipt'];
+            const docType = validTypes.includes(incoming.documentType) ? incoming.documentType : 'Invoice';
+            const defaultTemplate = brandingSettings?.defaultTemplateStyle || 'StyleA';
+
+            const existingDocs = Array.isArray(documentLedger) ? documentLedger : [];
+            const lastDoc = existingDocs
+                .filter((d) => d?.documentDetails?.docNo?.startsWith('RS'))
+                .sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo))[0];
+
+            let nextSeq = 1;
+            if (lastDoc?.documentDetails?.docNo) {
+                const parts = lastDoc.documentDetails.docNo.split('-');
+                const parsedSeq = parseInt(parts[parts.length - 1], 10);
+                if (!Number.isNaN(parsedSeq)) nextSeq = parsedSeq + 1;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            const generatedDocNo =
+                incoming.documentDetails?.docNo || generateDateBasedID('RS', nextSeq);
+
+            const rawItems =
+                Array.isArray(incoming.lineItems) && incoming.lineItems.length > 0
+                    ? incoming.lineItems
+                    : [{ description: 'Service / Product', qty: 1, unitPrice: 0, amount: 0 }];
+
+            const normalizedItems = rawItems.map((item) => {
+                const qty = parseFloat(item.qty) || 1;
+                const unitPrice = parseFloat(item.unitPrice) || 0;
+                return {
+                    description: String(item.description || 'Line Item'),
+                    qty,
+                    unitPrice,
+                    amount: qty * unitPrice,
+                };
+            });
+
+            const taxRate = parseFloat(incoming.totals?.taxRate ?? 15) || 0;
+            const computedTotals = recalculateTotals(normalizedItems, taxRate);
+
+            const clientDetails = {
+                ...initialClient,
+                ...(incoming.clientDetails || {}),
+                id: incoming.clientDetails?.id || 'NEW-CLIENT',
+            };
+
+            const baseDoc = initialData(
+                docType,
+                generatedDocNo,
+                incoming.templateStyle || defaultTemplate
+            );
+
+            const importedDoc = {
+                ...baseDoc,
+                id: generatedDocNo,
+                documentType: docType,
+                status:
+                    incoming.status ||
+                    (docType === 'Receipt' ? 'Paid' : docType === 'Quotation' ? 'Pending' : 'Outstanding'),
+                templateStyle: incoming.templateStyle || defaultTemplate,
+                documentDetails: {
+                    ...baseDoc.documentDetails,
+                    ...(incoming.documentDetails || {}),
+                    docNo: generatedDocNo,
+                    date: incoming.documentDetails?.date || today,
+                    isPaid: docType === 'Receipt' || Boolean(incoming.documentDetails?.isPaid),
+                    stampText: docType === 'Receipt' ? incoming.documentDetails?.stampText || 'RECEIPT - PAID' : '',
+                },
+                clientDetails,
+                lineItems: normalizedItems,
+                totals: computedTotals,
+            };
+
+            setDocumentLedger((prev) => {
+                const safePrev = Array.isArray(prev) ? prev : [];
+                const withoutDup = safePrev.filter(
+                    (d) => d?.id !== importedDoc.id && d?.documentDetails?.docNo !== generatedDocNo
+                );
+                return [...withoutDup, importedDoc].sort((a, b) =>
+                    (a?.documentDetails?.docNo || '').localeCompare(b?.documentDetails?.docNo || '')
+                );
+            });
+
+            if (clientDetails.name && clientDetails.name !== 'New Client Name') {
+                setCustomerList((prev) => {
+                    const safePrev = Array.isArray(prev) ? prev : [];
+                    const exists = safePrev.some(
+                        (c) =>
+                            (clientDetails.id !== 'NEW-CLIENT' && c?.id === clientDetails.id) ||
+                            (c?.name || '').toLowerCase() === clientDetails.name.toLowerCase()
+                    );
+                    if (exists) return safePrev;
+                    const newCustId =
+                        clientDetails.id !== 'NEW-CLIENT'
+                            ? clientDetails.id
+                            : generateDateBasedID('CUST', safePrev.length + 1);
+                    return [...safePrev, { ...clientDetails, id: newCustId }];
+                });
+            }
+
+            setCurrentDoc(importedDoc);
+            setSectionTitle(docType === 'Quotation' ? 'Quotations' : `${docType}s`);
+            setIsEditable(true);
+
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            showModal(`Imported ${docType} ${generatedDocNo} from Jarvis.`);
+        } catch (err) {
+            console.error('Failed to import ledger payload from URL hash:', err);
+        }
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+
+    // File Handlers for Backup/Restore
+    const handleLogoFileUpload = (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            handleBrandingChange('logoUrl', reader.result);
+        };
+        reader.readAsDataURL(file);
+        showModal('Logo uploaded successfully!');
+    };
+
+    const handleDownloadData = () => {
+        const backupData = {
+            documentLedger: documentLedger,
+            customerList: customerList,
+            userId: userId,
+            brandingSettings: brandingSettings,
+        };
+        const jsonString = JSON.stringify(backupData, null, 2);
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rsfinance_backup_${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showModal('Data backup downloaded successfully!');
+    };
+
+    const handleRestoreData = (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const uploadedData = JSON.parse(e.target.result);
+                if (uploadedData.documentLedger && uploadedData.customerList) {
+                    setDocumentLedger(uploadedData.documentLedger);
+                    setCustomerList(uploadedData.customerList);
+                    setBrandingSettings(getInitialState('brandingSettings', uploadedData.brandingSettings));
+                    showModal('Data restored successfully!');
+                } else {
+                    showModal('Error: Uploaded file is not a valid RS Finance backup.');
+                }
+            } catch (error) {
+                console.error("Data Restore Error:", error);
+                showModal('Error parsing uploaded file. Please ensure it is a valid JSON backup file.');
+            }
+        };
+        reader.readAsText(file);
+    };
+
+
+    // --- FILTERED DATA FOR SIDEBAR NAVIGATION ---
+
+    const filteredLedger = (type) => documentLedger.filter(doc =>
+        (type === 'Invoices' && doc.documentType === 'Invoice') ||
+        (type === 'Quotations' && doc.documentType === 'Quotation') ||
+        (type === 'Receipts' && doc.documentType === 'Receipt')
+    ).sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo));
+
+    const sidebarNavigation = [
+        { id: 1, title: 'Invoices', icon: FileText, count: filteredLedger('Invoices').length },
+        { id: 2, title: 'Quotations', icon: FileText, count: filteredLedger('Quotations').length },
+        { id: 3, title: 'Receipts', icon: FileText, count: filteredLedger('Receipts').length },
+        { id: 4, title: 'Customers', icon: Users, count: customerList.length },
+    ];
+
+
+    // --- COMPONENT RENDERING LOGIC ---
+
+    if (!isLoggedIn) {
+        return (
+            <div className="flex h-screen items-center justify-center bg-gray-100">
+                <div className="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-2xl">
+                    <div className="text-center">
+                        <h1 className="text-3xl font-extrabold" style={{ color: brandingSettings.primaryColor }}>
+                            RS Finance App
+                        </h1>
+                        <p className="mt-2 text-sm text-gray-500">Sign in to manage your documents</p>
+                    </div>
+
+                    <form className="space-y-4" onSubmit={handleLogin}>
+                        {loginError && (
+                            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative text-xs" role="alert">
+                                {loginError}
+                            </div>
+                        )}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Email Address</label>
+                            <input
+                                type="email"
+                                placeholder="you@example.com"
+                                required
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                className="mt-1 block w-full p-3 border border-gray-300 rounded-lg focus:ring-1 focus:border-1"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">Password</label>
+                            <input
+                                type="password"
+                                placeholder="Enter password"
+                                required
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className="mt-1 block w-full p-3 border border-gray-300 rounded-lg focus:ring-1 focus:border-1"
+                            />
+                        </div>
+                        <button
+                            type="submit"
+                            className="w-full text-white py-3 px-4 rounded-lg font-semibold hover:opacity-90 transition shadow-lg"
+                            style={{ backgroundColor: brandingSettings.primaryColor }}
+                        >
+                            <LogIn size={20} className="inline mr-2" /> Log In
+                        </button>
+                    </form>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex h-screen bg-gray-100 overflow-hidden">
+            <ModalMessage
+                message={modal.message}
+                isVisible={modal.isVisible}
+                onClose={() => setModal({ isVisible: false, message: '' })}
+                primaryColor={brandingSettings.primaryColor}
+            />
+
+            <BrandingSettingsModal
+                isOpen={isBrandingSettingsOpen}
+                onClose={() => setIsBrandingSettingsOpen(false)}
+                brandingSettings={brandingSettings}
+                handleBrandingChange={handleBrandingChange}
+                handleTemplateDetailChange={handleTemplateDetailChange}
+                handleLogoFileUpload={handleLogoFileUpload}
+                logoInputRef={logoInputRef}
+            />
+
+            <div
+                className={`fixed inset-0 bg-black bg-opacity-50 z-30 transition-opacity ${isSidebarOpen ? 'opacity-100 visible' : 'opacity-0 invisible'} lg:hidden`}
+                onClick={() => setIsSidebarOpen(false)}
+            ></div>
+
+            <nav
+                className={`fixed inset-y-0 left-0 transform w-64 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:relative lg:translate-x-0 transition-transform duration-300 ease-in-out p-4 flex-shrink-0 z-40 print:hidden flex flex-col h-full`}
+                style={{ backgroundColor: brandingSettings.primaryColor }}
+            >
+                <div className="text-2xl font-bold text-white mb-6 flex items-center justify-between">
+                    <span>{brandingSettings.companyName.split(' ')[0]} <span style={{ color: brandingSettings.accentColor }}>{brandingSettings.companyName.split(' ').slice(1).join(' ')}</span></span>
+                    <button onClick={() => setIsSidebarOpen(false)} className="text-white lg:hidden">
+                        <X size={24} />
+                    </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto pb-4">
+                    <div className="flex flex-col space-y-2">
+                        {sidebarNavigation.map(item => (
+                            <div
+                                key={item.id}
+                                className={`flex items-center text-white py-2 px-3 rounded-lg font-semibold cursor-pointer transition ${sectionTitle === item.title ? 'bg-white/20' : 'hover:bg-white/10'}`}
+                                onClick={() => {
+                                    setSectionTitle(item.title);
+                                    setIsSidebarOpen(false);
+                                }}
+                            >
+                                <item.icon size={20} className="mr-3" style={{ color: brandingSettings.accentColor }} />
+                                <span className="flex-1"> {item.title} </span>
+                                <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${sectionTitle === item.title ? 'bg-gray-200 text-gray-700' : 'bg-white/20 text-white'}`}>
+                                    {item.count}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="mt-6 border-t border-white/20 pt-4 relative">
+                        <button
+                            onClick={() => setIsDropdownOpen(prev => !prev)}
+                            className="w-full flex items-center justify-center text-white py-2 px-4 rounded-lg font-bold hover:opacity-90 transition shadow-md bg-white/30"
+                        >
+                            <Plus size={18} className="mr-2" /> Create New <ChevronDown size={18} className="ml-2" />
+                        </button>
+                        {isDropdownOpen && (
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-lg shadow-xl overflow-hidden z-50">
+                                {['Invoice', 'Quotation', 'Receipt'].map(type => (
+                                    <button
+                                        key={type}
+                                        onClick={() => handleNewDocument(type)}
+                                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
+                                        style={{ color: brandingSettings.primaryColor }}
+                                    >
+                                        New {type}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {sectionTitle !== 'Customers' && (
+                        <div className="mt-8">
+                            <h3 className="text-sm font-bold uppercase text-white/70 mb-2">{sectionTitle} ({filteredLedger(sectionTitle).length})</h3>
+                            <div className='space-y-2'>
+                                {filteredLedger(sectionTitle).map(doc => (
+                                    <div
+                                        key={doc.id}
+                                        onClick={() => loadDocumentFromLedger(doc.id)}
+                                        className={`p-3 rounded-lg cursor-pointer transition border ${currentDoc.id === doc.id ? 'bg-white text-gray-800 border-white' : 'hover:bg-white/10 text-white border-white/40'}`}
+                                    >
+                                        <p className="text-sm font-semibold">{doc.documentDetails.docNo}</p>
+                                        <p className="text-xs">{doc.clientDetails.name} ({doc.clientDetails.company})</p>
+                                        <div className="flex justify-between items-center text-xs mt-1">
+                                            <span className={`py-0.5 px-2 rounded-full text-xs font-medium ${doc.status === 'Paid' ? 'bg-green-500 text-white' : doc.status === 'Outstanding' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-gray-900'}`}>
+                                                {doc.status}
+                                            </span>
+                                            <span className={currentDoc.id === doc.id ? 'text-gray-500' : 'text-white/70'}>
+                                                {doc.documentDetails.date}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {sectionTitle === 'Customers' && (
+                        <div className="mt-8">
+                            <h3 className="text-sm font-bold uppercase text-white/70 mb-2">Customer List ({customerList.length})</h3>
+                            <div className='space-y-2'>
+                                {customerList.map(customer => (
+                                    <div
+                                        key={customer.id}
+                                        onClick={() => loadCustomerFromList(customer.id)}
+                                        className={`p-3 rounded-lg cursor-pointer transition border ${currentDoc.clientDetails.id === customer.id ? 'bg-white text-gray-800 border-white' : 'hover:bg-white/10 text-white border-white/40'}`}
+                                    >
+                                        <p className="text-sm font-semibold">{customer.name}</p>
+                                        <p className="text-xs text-white/70">{customer.company}</p>
+                                        <div className="flex justify-between items-center text-xs text-white/70 mt-1">
+                                            <span className="py-0.5 px-2 rounded-full text-xs font-medium bg-gray-600 text-white">
+                                                {customer.id}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                <div className="mt-auto pt-4 border-t border-white/20 space-y-2">
+                    <div className="text-white/70 text-xs p-2 break-all bg-white/10 rounded-lg">
+                        <span className="font-semibold block mb-1">Current User ID:</span> {userId}
+                    </div>
+                    <button
+                        onClick={() => setIsEditable(prev => !prev)}
+                        onMouseEnter={() => setIsEditButtonHovered(true)}
+                        onMouseLeave={() => setIsEditButtonHovered(false)}
+                        className={`w-full flex items-center justify-center py-2 px-4 rounded-lg font-semibold transition duration-200 shadow-md text-sm ${isEditable ? 'bg-red-500 hover:bg-red-600 text-white' : 'text-white hover:bg-white/10'}`}
+                        style={!isEditable ? {
+                            backgroundColor: isEditButtonHovered ? brandingSettings.accentColor : 'transparent',
+                            borderWidth: '1px',
+                            borderColor: 'white'
+                        } : {}}
+                    >
+                        {isEditable ? (
+                            <> <X size={16} className="mr-2 hidden sm:block" /> Exit Edit Mode </>
+                        ) : (
+                            <> <Edit size={16} className="mr-2 hidden sm:block" /> Enter Edit Mode </>
+                        )}
+                    </button>
+                    <button
+                        onClick={() => setIsBrandingSettingsOpen(true)}
+                        className="w-full flex items-center justify-center py-2 px-4 rounded-lg font-semibold transition text-white hover:bg-white/10 border border-white"
+                        style={{ backgroundColor: 'transparent' }}
+                    >
+                        <Settings size={16} className="mr-2 hidden sm:block" /> Branding
+                    </button>
+                    <button
+                        onClick={handleLogout}
+                        className="w-full flex items-center justify-center py-2 px-4 rounded-lg font-semibold transition text-white bg-red-600 hover:bg-red-700"
+                    >
+                        <LogIn size={16} className="mr-2 hidden sm:block" /> Log Out
+                    </button>
+                </div>
+            </nav>
+
+            <main className="flex-1 flex flex-col overflow-y-auto">
+                <header className="flex-shrink-0 bg-white shadow-md p-4 flex flex-col md:flex-row justify-between items-center print:hidden space-y-2 md:space-y-0 md:space-x-4">
+                    <button onClick={() => setIsSidebarOpen(true)} className="p-2 mr-auto lg:hidden text-gray-600 hover:text-gray-800">
+                        <Menu size={24} />
+                    </button>
+
+                    <div className='flex items-center w-full md:w-auto'>
+                        <h1 className="text-xl font-bold text-gray-800">
+                            {sectionTitle === 'Customers' ? 'Customer Manager' : `${currentDoc.documentType} Editor`}
+                        </h1>
+                        <span className="ml-3 text-sm text-gray-500 font-medium hidden sm:inline-block">
+                            ({currentDoc.documentDetails.docNo})
+                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end w-full md:w-auto gap-2 md:gap-3">
+                        {isEditable && currentDoc.documentType !== 'Receipt' && (
+                            <button
+                                onClick={markAsPaid}
+                                className="flex items-center text-white py-2 px-4 rounded-lg font-semibold transition shadow-md text-sm bg-green-500 hover:bg-green-600"
+                            >
+                                <DollarSign size={16} className="mr-2 hidden sm:block" /> Mark Paid
+                            </button>
+                        )}
+                        {isEditable && (
+                            <button
+                                onClick={handleDeleteDocument}
+                                className="flex items-center text-white py-2 px-4 rounded-lg font-semibold transition shadow-md text-sm bg-red-500 hover:bg-red-600"
+                            >
+                                <Trash2 size={16} className="mr-2 hidden sm:block" /> Delete
+                            </button>
+                        )}
+
+                        {isEditable && (
+                            <button
+                                onClick={handleSaveDocument}
+                                className="flex items-center text-white py-2 px-4 rounded-lg font-semibold transition shadow-md text-sm hover:opacity-90"
+                                style={{ backgroundColor: brandingSettings.primaryColor }}
+                            >
+                                <Save size={16} className="mr-2 hidden sm:block" /> Save Document
+                            </button>
+                        )}
+
+                        <button
+                            onClick={() => window.print()}
+                            className="flex items-center text-gray-700 bg-gray-100 py-2 px-4 rounded-lg font-semibold hover:bg-gray-200 transition shadow-md text-sm"
+                        >
+                            <Download size={16} className="mr-2 hidden sm:block" /> Print / PDF
+                        </button>
+
+                        <div className="relative text-sm">
+                            <select
+                                value={currentDoc.templateStyle}
+                                onChange={(e) => handleTemplateStyleChange(e.target.value)}
+                                className="p-2 border border-gray-300 rounded-lg text-sm bg-white shadow-inner focus:ring-1 focus:border-1 appearance-none pr-8 cursor-pointer"
+                            >
+                                {TemplateOptions.map(option => (
+                                    <option key={option.id} value={option.id}>
+                                        Template: {option.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={16} className="absolute right-2 top-1/2 transform -translate-y-1/2 pointer-events-none text-gray-400" />
+                        </div>
+                    </div>
+                </header>
+
+                <div className="flex-shrink-0 bg-white border-b border-gray-200 p-3 flex justify-between items-center text-xs text-gray-600 print:hidden">
+                    <p>Current Document: <span className="font-semibold" style={{ color: brandingSettings.primaryColor }}>{currentDoc.documentType} - {currentDoc.documentDetails.docNo}</span></p>
+                    <div className="flex items-center space-x-4">
+                        <div className="flex items-center space-x-2">
+                            <button
+                                title="Download Data Backup"
+                                onClick={handleDownloadData}
+                                className="flex items-center text-gray-700 bg-gray-100 py-1 px-2 rounded-md hover:bg-gray-200 transition"
+                            >
+                                <Download size={14} className="mr-1" /> Backup
+                            </button>
+                            <button
+                                title="Restore Data from Backup File"
+                                onClick={() => fileInputRef.current.click()}
+                                className="flex items-center text-gray-700 bg-gray-100 py-1 px-2 rounded-md hover:bg-gray-200 transition"
+                            >
+                                <Upload size={14} className="mr-1" /> Restore
+                            </button>
+                            <input type="file" ref={fileInputRef} onChange={handleRestoreData} className="hidden" accept="application/json" />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="flex-1 p-4 sm:p-8 overflow-y-auto print:p-0 print:overflow-visible print:bg-white">
+                    {(() => {
+                        switch (currentDoc.templateStyle) {
+                            case 'StyleA':
+                            case 'StyleG':
+                            default:
+                                return (
+                                    <TemplateStyleA
+                                        currentDoc={currentDoc}
+                                        isEditable={isEditable}
+                                        handleTemplateDetailChange={handleTemplateDetailChange}
+                                        customerList={customerList}
+                                        handleSelectCustomer={loadCustomerFromList}
+                                        handleLineItemChange={handleLineItemChange}
+                                        handleDeleteItem={handleDeleteItem}
+                                        handleAddItem={handleAddItem}
+                                        brandingSettings={brandingSettings}
+                                    />
+                                );
+                            case 'StyleB':
+                            case 'StyleF':
+                                return (
+                                    <TemplateStyleB
+                                        currentDoc={currentDoc}
+                                        isEditable={isEditable}
+                                        handleTemplateDetailChange={handleTemplateDetailChange}
+                                        customerList={customerList}
+                                        handleSelectCustomer={loadCustomerFromList}
+                                        handleLineItemChange={handleLineItemChange}
+                                        handleDeleteItem={handleDeleteItem}
+                                        handleAddItem={handleAddItem}
+                                        brandingSettings={brandingSettings}
+                                    />
+                                );
+                            case 'StyleC':
+                                return (
+                                    <TemplateStyleC
+                                        currentDoc={currentDoc}
+                                        isEditable={isEditable}
+                                        handleTemplateDetailChange={handleTemplateDetailChange}
+                                        customerList={customerList}
+                                        handleSelectCustomer={loadCustomerFromList}
+                                        handleLineItemChange={handleLineItemChange}
+                                        handleDeleteItem={handleDeleteItem}
+                                        handleAddItem={handleAddItem}
+                                        brandingSettings={brandingSettings}
+                                    />
+                                );
+                            case 'StyleD':
+                                return (
+                                    <TemplateStyleD
+                                        currentDoc={currentDoc}
+                                        isEditable={isEditable}
+                                        handleTemplateDetailChange={handleTemplateDetailChange}
+                                        customerList={customerList}
+                                        handleSelectCustomer={loadCustomerFromList}
+                                        handleLineItemChange={handleLineItemChange}
+                                        handleDeleteItem={handleDeleteItem}
+                                        handleAddItem={handleAddItem}
+                                        brandingSettings={brandingSettings}
+                                    />
+                                );
+                            case 'StyleE':
+                                return (
+                                    <TemplateStyleE
+                                        currentDoc={currentDoc}
+                                        isEditable={isEditable}
+                                        handleTemplateDetailChange={handleTemplateDetailChange}
+                                        customerList={customerList}
+                                        handleSelectCustomer={loadCustomerFromList}
+                                        handleLineItemChange={handleLineItemChange}
+                                        handleDeleteItem={handleDeleteItem}
+                                        handleAddItem={handleAddItem}
+                                        brandingSettings={brandingSettings}
+                                    />
+                                );
+                        }
+                    })()}
+                </div>
+            </main>
+        </div>
+    );
+};
+
+export default App;
