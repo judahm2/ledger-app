@@ -1421,6 +1421,171 @@ const TemplateStyleJ = (p) => {
     );
 };
 
+// -------------------------------------------------------------
+// Document / Customer list page (shown when a sidebar section is opened)
+// -------------------------------------------------------------
+const statusBadgeClass = (status) =>
+    status === 'Paid' ? 'bg-green-100 text-green-800'
+    : status === 'Outstanding' ? 'bg-red-100 text-red-800'
+    : status === 'Pending' ? 'bg-yellow-100 text-yellow-800'
+    : 'bg-gray-100 text-gray-700';
+
+const DocumentListView = ({ sectionTitle, docs, customers, onOpenDoc, onOpenCustomer, onNew, onOpenMenu, brandingSettings }) => {
+    const { primaryColor, accentColor } = brandingSettings;
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('All');
+    const [sortBy, setSortBy] = useState('newest');
+
+    const isCustomers = sectionTitle === 'Customers';
+    const singular = { Invoices: 'Invoice', Quotations: 'Quotation', Receipts: 'Receipt' }[sectionTitle];
+    const q = search.trim().toLowerCase();
+
+    const statuses = ['All', ...Array.from(new Set(docs.map(d => d.status).filter(Boolean)))];
+
+    const visibleDocs = docs
+        .filter(d => statusFilter === 'All' || d.status === statusFilter)
+        .filter(d => !q || [d.documentDetails.docNo, d.clientDetails.name, d.clientDetails.company, d.status]
+            .some(v => String(v || '').toLowerCase().includes(q)))
+        .sort((a, b) => {
+            if (sortBy === 'oldest') return a.documentDetails.date.localeCompare(b.documentDetails.date);
+            if (sortBy === 'highest') return b.totals.totalDue - a.totals.totalDue;
+            if (sortBy === 'client') return (a.clientDetails.company || a.clientDetails.name).localeCompare(b.clientDetails.company || b.clientDetails.name);
+            return b.documentDetails.date.localeCompare(a.documentDetails.date) || b.documentDetails.docNo.localeCompare(a.documentDetails.docNo);
+        });
+
+    const visibleCustomers = customers.filter(c => !q || [c.id, c.name, c.company, c.email, c.phone]
+        .some(v => String(v || '').toLowerCase().includes(q)));
+
+    const totalValue = visibleDocs.reduce((sum, d) => sum + (d.totals.totalDue || 0), 0);
+    const outstandingValue = visibleDocs.filter(d => d.status === 'Outstanding').reduce((sum, d) => sum + (d.totals.totalDue || 0), 0);
+
+    return (
+        <div className="flex-1 overflow-y-auto">
+            <header className="bg-white shadow-md p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <button onClick={onOpenMenu} className="p-2 lg:hidden text-gray-600 hover:text-gray-800"><Menu size={24} /></button>
+                    <h1 className="text-xl font-bold text-gray-800">{isCustomers ? 'Customers' : sectionTitle}</h1>
+                </div>
+                {!isCustomers && (
+                    <button
+                        onClick={() => onNew(singular)}
+                        className="flex items-center text-white py-2 px-4 rounded-lg font-semibold text-sm shadow-md hover:opacity-90 transition"
+                        style={{ backgroundColor: primaryColor }}
+                    >
+                        <Plus size={16} className="mr-2" /> New {singular}
+                    </button>
+                )}
+            </header>
+
+            <div className="p-4 sm:p-8 space-y-4">
+                {!isCustomers && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="bg-white rounded-xl shadow p-4 border-l-4" style={{ borderLeftColor: primaryColor }}>
+                            <p className="text-xs font-bold uppercase text-gray-500">Documents</p>
+                            <p className="text-2xl font-bold text-gray-800">{visibleDocs.length}</p>
+                        </div>
+                        <div className="bg-white rounded-xl shadow p-4 border-l-4" style={{ borderLeftColor: accentColor }}>
+                            <p className="text-xs font-bold uppercase text-gray-500">Total value</p>
+                            <p className="text-2xl font-bold text-gray-800">{formatCurrency(totalValue)}</p>
+                        </div>
+                        <div className="bg-white rounded-xl shadow p-4 border-l-4 border-red-500">
+                            <p className="text-xs font-bold uppercase text-gray-500">Outstanding</p>
+                            <p className="text-2xl font-bold text-gray-800">{formatCurrency(outstandingValue)}</p>
+                        </div>
+                    </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="relative flex-1">
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder={isCustomers ? 'Search customers...' : 'Search by number, client or status...'}
+                            className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-1"
+                        />
+                    </div>
+                    {!isCustomers && (
+                        <>
+                            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="p-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                {statuses.map(st => <option key={st} value={st}>{st === 'All' ? 'All statuses' : st}</option>)}
+                            </select>
+                            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="p-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                <option value="newest">Newest first</option>
+                                <option value="oldest">Oldest first</option>
+                                <option value="highest">Highest value</option>
+                                <option value="client">Client A-Z</option>
+                            </select>
+                        </>
+                    )}
+                </div>
+
+                <div className="bg-white rounded-xl shadow overflow-x-auto">
+                    {isCustomers ? (
+                        <table className="min-w-full text-sm">
+                            <thead className="text-xs uppercase text-gray-500 bg-gray-50">
+                                <tr>
+                                    <th className="px-4 py-3 text-left">ID</th>
+                                    <th className="px-4 py-3 text-left">Name</th>
+                                    <th className="px-4 py-3 text-left">Company</th>
+                                    <th className="px-4 py-3 text-left">Phone</th>
+                                    <th className="px-4 py-3 text-left">Email</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {visibleCustomers.map(c => (
+                                    <tr key={c.id} onClick={() => onOpenCustomer(c.id)} className="cursor-pointer hover:bg-gray-50" title="Start a new invoice for this customer">
+                                        <td className="px-4 py-3 font-semibold" style={{ color: primaryColor }}>{c.id}</td>
+                                        <td className="px-4 py-3">{c.name}</td>
+                                        <td className="px-4 py-3">{c.company}</td>
+                                        <td className="px-4 py-3">{c.phone}</td>
+                                        <td className="px-4 py-3">{c.email}</td>
+                                    </tr>
+                                ))}
+                                {visibleCustomers.length === 0 && (
+                                    <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">No customers found.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <table className="min-w-full text-sm">
+                            <thead className="text-xs uppercase text-gray-500 bg-gray-50">
+                                <tr>
+                                    <th className="px-4 py-3 text-left">Number</th>
+                                    <th className="px-4 py-3 text-left">Client</th>
+                                    <th className="px-4 py-3 text-left">Date</th>
+                                    <th className="px-4 py-3 text-left">Status</th>
+                                    <th className="px-4 py-3 text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {visibleDocs.map(d => (
+                                    <tr key={d.id} onClick={() => onOpenDoc(d.id)} className="cursor-pointer hover:bg-gray-50">
+                                        <td className="px-4 py-3 font-semibold whitespace-nowrap" style={{ color: primaryColor }}>{d.documentDetails.docNo}</td>
+                                        <td className="px-4 py-3">
+                                            <p className="font-medium text-gray-800">{d.clientDetails.company && d.clientDetails.company !== initialClient.company ? d.clientDetails.company : d.clientDetails.name}</p>
+                                            {d.clientDetails.company && d.clientDetails.company !== initialClient.company && <p className="text-xs text-gray-500">{d.clientDetails.name}</p>}
+                                        </td>
+                                        <td className="px-4 py-3 whitespace-nowrap">{d.documentDetails.date}</td>
+                                        <td className="px-4 py-3"><span className={`py-0.5 px-2 rounded-full text-xs font-medium ${statusBadgeClass(d.status)}`}>{d.status}</span></td>
+                                        <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">{formatCurrency(d.totals.totalDue)}</td>
+                                    </tr>
+                                ))}
+                                {visibleDocs.length === 0 && (
+                                    <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">
+                                        {docs.length === 0 ? `No ${sectionTitle.toLowerCase()} yet. Use "New ${singular}" to create one.` : 'Nothing matches your search or filter.'}
+                                    </td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+};
+
 const BrandingSettingsModal = ({ isOpen, onClose, brandingSettings, handleBrandingChange, handleTemplateDetailChange, handleLogoFileUpload, logoInputRef }) => {
     if (!isOpen) return null;
 
@@ -1663,6 +1828,7 @@ const App = () => {
     const [isBrandingSettingsOpen, setIsBrandingSettingsOpen] = useState(false);
     const [modal, setModal] = useState({ isVisible: false, message: '' });
     const [isEditButtonHovered, setIsEditButtonHovered] = useState(false);
+    const [view, setView] = useState('list'); // 'list' | 'editor'
 
     // Refs for file inputs
     const logoInputRef = useRef(null);
@@ -1851,6 +2017,7 @@ const App = () => {
         setIsEditable(true);
         setIsDropdownOpen(false);
         setIsSidebarOpen(false);
+        setView('editor');
         showModal(`New ${docType} started.`);
     };
 
@@ -1864,6 +2031,7 @@ const App = () => {
             setCurrentDoc(safeDocToLoad);
             setIsEditable(false);
             setIsSidebarOpen(false);
+            setView('editor');
         }
     };
 
@@ -1880,6 +2048,7 @@ const App = () => {
             setSectionTitle('Invoices');
             setIsEditable(true);
             setIsSidebarOpen(false);
+            setView('editor');
             showModal(`New Invoice started for client ${customerToLoad.name}.`);
         }
     };
@@ -1943,6 +2112,7 @@ const App = () => {
         setCurrentDoc(invoice);
         setSectionTitle('Invoices');
         setIsEditable(false);
+        setView('editor');
         showModal(`Quotation ${oldDocNo} approved and converted to Invoice ${newDocNo}.`);
     };
 
@@ -1951,6 +2121,7 @@ const App = () => {
             setDocumentLedger(prevLedger => prevLedger.filter(doc => doc.id !== currentDoc.id));
             setCurrentDoc(initialData('Invoice', null, brandingSettings.defaultTemplateStyle, docPrefix));
             setIsEditable(true);
+            setView('list');
             showModal(`Document ${currentDoc.documentDetails.docNo} deleted.`);
         }
     };
@@ -2129,6 +2300,7 @@ const App = () => {
             setCurrentDoc(importedDoc);
             setSectionTitle(docType === 'Quotation' ? 'Quotations' : `${docType}s`);
             setIsEditable(true);
+            setView('editor');
 
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
             showModal(`Imported ${docType} ${generatedDocNo} from Jarvis.`);
@@ -2322,6 +2494,7 @@ const App = () => {
                                 className={`flex items-center text-white py-2 px-3 rounded-lg font-semibold cursor-pointer transition ${sectionTitle === item.title ? 'bg-white/20' : 'hover:bg-white/10'}`}
                                 onClick={() => {
                                     setSectionTitle(item.title);
+                                    setView('list');
                                     setIsSidebarOpen(false);
                                 }}
                             >
@@ -2356,55 +2529,6 @@ const App = () => {
                             </div>
                         )}
                     </div>
-
-                    {sectionTitle !== 'Customers' && (
-                        <div className="mt-8">
-                            <h3 className="text-sm font-bold uppercase text-white/70 mb-2">{sectionTitle} ({filteredLedger(sectionTitle).length})</h3>
-                            <div className='space-y-2'>
-                                {filteredLedger(sectionTitle).map(doc => (
-                                    <div
-                                        key={doc.id}
-                                        onClick={() => loadDocumentFromLedger(doc.id)}
-                                        className={`p-3 rounded-lg cursor-pointer transition border ${currentDoc.id === doc.id ? 'bg-white text-gray-800 border-white' : 'hover:bg-white/10 text-white border-white/40'}`}
-                                    >
-                                        <p className="text-sm font-semibold">{doc.documentDetails.docNo}</p>
-                                        <p className="text-xs">{doc.clientDetails.name} ({doc.clientDetails.company})</p>
-                                        <div className="flex justify-between items-center text-xs mt-1">
-                                            <span className={`py-0.5 px-2 rounded-full text-xs font-medium ${doc.status === 'Paid' ? 'bg-green-500 text-white' : doc.status === 'Outstanding' ? 'bg-red-500 text-white' : 'bg-yellow-500 text-gray-900'}`}>
-                                                {doc.status}
-                                            </span>
-                                            <span className={currentDoc.id === doc.id ? 'text-gray-500' : 'text-white/70'}>
-                                                {doc.documentDetails.date}
-                                            </span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {sectionTitle === 'Customers' && (
-                        <div className="mt-8">
-                            <h3 className="text-sm font-bold uppercase text-white/70 mb-2">Customer List ({customerList.length})</h3>
-                            <div className='space-y-2'>
-                                {customerList.map(customer => (
-                                    <div
-                                        key={customer.id}
-                                        onClick={() => loadCustomerFromList(customer.id)}
-                                        className={`p-3 rounded-lg cursor-pointer transition border ${currentDoc.clientDetails.id === customer.id ? 'bg-white text-gray-800 border-white' : 'hover:bg-white/10 text-white border-white/40'}`}
-                                    >
-                                        <p className="text-sm font-semibold">{customer.name}</p>
-                                        <p className="text-xs text-white/70">{customer.company}</p>
-                                        <div className="flex justify-between items-center text-xs text-white/70 mt-1">
-                                            <span className="py-0.5 px-2 rounded-full text-xs font-medium bg-gray-600 text-white">
-                                                {customer.id}
-                                            </span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
                 </div>
 
                 <div className="mt-auto pt-4 border-t border-white/20 space-y-2">
@@ -2445,14 +2569,34 @@ const App = () => {
             </nav>
 
             <main className="flex-1 flex flex-col overflow-y-auto">
+                {view === 'list' ? (
+                    <DocumentListView
+                        sectionTitle={sectionTitle}
+                        docs={sectionTitle === 'Customers' ? [] : filteredLedger(sectionTitle)}
+                        customers={customerList}
+                        onOpenDoc={loadDocumentFromLedger}
+                        onOpenCustomer={loadCustomerFromList}
+                        onNew={handleNewDocument}
+                        onOpenMenu={() => setIsSidebarOpen(true)}
+                        brandingSettings={brandingSettings}
+                    />
+                ) : (
+                <>
                 <header className="flex-shrink-0 bg-white shadow-md p-4 flex flex-col md:flex-row justify-between items-center print:hidden space-y-2 md:space-y-0 md:space-x-4">
                     <button onClick={() => setIsSidebarOpen(true)} className="p-2 mr-auto lg:hidden text-gray-600 hover:text-gray-800">
                         <Menu size={24} />
                     </button>
 
                     <div className='flex items-center w-full md:w-auto'>
+                        <button
+                            onClick={() => setView('list')}
+                            className="mr-3 flex items-center text-sm font-semibold text-gray-600 hover:text-gray-900"
+                            title="Back to list"
+                        >
+                            &larr; <span className="ml-1 hidden sm:inline">{sectionTitle}</span>
+                        </button>
                         <h1 className="text-xl font-bold text-gray-800">
-                            {sectionTitle === 'Customers' ? 'Customer Manager' : `${currentDoc.documentType} Editor`}
+                            {`${currentDoc.documentType} Editor`}
                         </h1>
                         <span className="ml-3 text-sm text-gray-500 font-medium hidden sm:inline-block">
                             ({currentDoc.documentDetails.docNo})
@@ -2630,6 +2774,8 @@ const App = () => {
                         }
                     })()}
                 </div>
+                </>
+                )}
             </main>
         </div>
     );
