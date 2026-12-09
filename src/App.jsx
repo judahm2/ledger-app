@@ -199,6 +199,20 @@ const getInitialState = (key, fallbackValue) => {
 
 // --- 3. CUSTOM COMPONENTS & UTILITIES ---
 
+// File name used for print / Save as PDF: Type-DocNo-ClientCompany (falls back to client name)
+const getDocumentFileName = (doc) => {
+    const typeAbbr = { Invoice: 'Inv', Quotation: 'Quo', Receipt: 'Rec' }[doc.documentType] || 'Doc';
+    const company = (doc.clientDetails?.company || '').trim();
+    const hasCompany = company && company !== initialClient.company;
+    const client = hasCompany ? company : (doc.clientDetails?.name || '').trim();
+    return [typeAbbr, doc.documentDetails?.docNo, client]
+        .filter(Boolean)
+        .join('-')
+        .replace(/[\\/:*?"<>|]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+};
+
 const formatCurrency = (amount) => `R ${parseFloat(amount).toFixed(2)}`;
 
 const ModalMessage = ({ message, isVisible, onClose, primaryColor }) => {
@@ -1982,6 +1996,21 @@ const App = () => {
         return () => unsubscribe();
     }, []);
 
+    // Browser uses the page title as the default file name for Print / Save as PDF
+    useEffect(() => {
+        document.title = getDocumentFileName(currentDoc);
+    }, [currentDoc.documentType, currentDoc.documentDetails.docNo, currentDoc.clientDetails.company, currentDoc.clientDetails.name]);
+
+    const handlePrint = () => {
+        document.title = getDocumentFileName(currentDoc);
+        const restore = () => {
+            document.title = getDocumentFileName(currentDoc);
+            window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        window.print();
+    };
+
     // Local Storage Persistence Hooks
     useEffect(() => {
         localStorage.setItem('documentLedger', JSON.stringify(documentLedger));
@@ -2431,13 +2460,13 @@ const App = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end w-full md:w-auto gap-2 md:gap-3">
-                        {currentDoc.documentType === 'Quotation' && (
+                        {currentDoc.documentType === 'Quotation' && sectionTitle === 'Quotations' && (
                             <button
                                 onClick={approveQuotation}
                                 className="flex items-center text-white py-2 px-4 rounded-lg font-semibold transition shadow-md text-sm hover:opacity-90"
                                 style={{ backgroundColor: brandingSettings.accentColor, color: '#111' }}
                             >
-                                <CheckCircle size={16} className="mr-2 hidden sm:block" /> Approve &amp; Convert to Invoice
+                                <CheckCircle size={16} className="mr-2 hidden sm:block" /> Approve to Invoice
                             </button>
                         )}
                         {isEditable && currentDoc.documentType !== 'Receipt' && (
@@ -2468,7 +2497,7 @@ const App = () => {
                         )}
 
                         <button
-                            onClick={() => window.print()}
+                            onClick={handlePrint}
                             className="flex items-center text-gray-700 bg-gray-100 py-2 px-4 rounded-lg font-semibold hover:bg-gray-200 transition shadow-md text-sm"
                         >
                             <Download size={16} className="mr-2 hidden sm:block" /> Print / PDF
