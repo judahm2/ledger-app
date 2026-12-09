@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { LogIn, FileText, Settings, Download, Upload, Plus, Search, Calendar, DollarSign, Users, Trash2, Edit, Save, User, Layout, ChevronDown, ImageIcon, User2, Menu, X } from 'lucide-react';
+import { LogIn, FileText, Settings, Download, Upload, Plus, Search, Calendar, DollarSign, Users, Trash2, Edit, Save, User, Layout, ChevronDown, ImageIcon, User2, Menu, X, CheckCircle } from 'lucide-react';
 
 // 1. IMPORT FIREBASE FUNCTIONS
 import { initializeApp } from 'firebase/app';
@@ -56,8 +56,25 @@ const TemplateOptions = [
     { id: 'StyleD', name: 'Style D (Vibrant Bar)', description: 'Full-height primary color sidebar.' },
     { id: 'StyleE', name: 'Style E (Solid Header)', description: 'Full-width primary color solid header block.' },
     { id: 'StyleF', name: 'Style F (Compact)', description: 'A condensed view for smaller transactions (Minimal look).' },
-    { id: 'StyleG', name: 'Style G (Corporate)', description: 'A simple, black-and-white professional look (Structured look).' },
+    { id: 'StyleG', name: 'Style G (Corporate)', description: 'Black-and-white professional look with a dark title bar.' },
+    { id: 'StyleH', name: 'Style H (Elegant)', description: 'Centered header with thin accent lines and a serif feel.' },
+    { id: 'StyleI', name: 'Style I (Dark Header)', description: 'Dark charcoal banner with accent-colored totals.' },
+    { id: 'StyleJ', name: 'Style J (Accent Strip)', description: 'Light layout with a thick top accent strip and boxed totals.' },
 ];
+
+// Document-number prefix = initials of the company name (REVOLIT SOLUTIONS -> RS)
+const getCompanyPrefix = (companyName) => {
+    const words = String(companyName || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+    if (words.length === 0) return 'DOC';
+    if (words.length === 1) return words[0].slice(0, 3);
+    return words.map(w => w[0]).join('');
+};
+
+// Trailing sequence number of a document number (RS-2025-12-05-001 -> 1)
+const getSequenceFromDocNo = (docNo) => {
+    const n = parseInt(String(docNo || '').split('-').pop(), 10);
+    return Number.isNaN(n) ? 0 : n;
+};
 
 const generateDateBasedID = (prefix, sequenceNum) => {
     const date = new Date();
@@ -87,13 +104,13 @@ const initialClient = {
     email: 'Client Email',
 };
 
-const initialData = (docType = 'Invoice', id = null, defaultTemplate = 'StyleA') => ({
+const initialData = (docType = 'Invoice', id = null, defaultTemplate = 'StyleA', prefix = getCompanyPrefix(defaultBrandingSettings.companyName)) => ({
   id: id || `TEMP-${Date.now()}`,
   documentType: docType, // 'Invoice', 'Quotation', 'Receipt'
   status: docType === 'Receipt' ? 'Paid' : 'Draft',
   templateStyle: defaultTemplate,
   documentDetails: {
-    docNo: generateDateBasedID('RS', 999),
+    docNo: generateDateBasedID(prefix, 999),
     date: new Date().toISOString().split('T')[0],
     terms: 'Due Upon Receipt',
     isPaid: docType === 'Receipt',
@@ -417,23 +434,69 @@ const EditableFooterInput = ({ label, section, fieldKey, value, type = 'text', r
     </div>
 );
 
+// Shared footer: payment + contact details, editable in edit mode (used by every template)
+const EditableFooter = ({ brandingSettings, isEditable, handleTemplateDetailChange, color, showThankYou = true, className = '' }) => {
+    const { paymentDetails, contactDetails } = brandingSettings;
+    const common = { isEditable, handleTemplateDetailChange, primaryColor: color };
+    return (
+        <div className={`flex flex-col sm:flex-row justify-between items-start text-xs space-y-4 sm:space-y-0 sm:space-x-8 ${className}`}>
+            <div className="flex-1 w-full">
+                <h3 className="text-sm font-bold mb-2 uppercase" style={{ color }}>Payment Details</h3>
+                <EditableFooterInput label="Account Holder" section="brandingSettings.paymentDetails" fieldKey="accountHolder" value={paymentDetails.accountHolder} {...common} />
+                <EditableFooterInput label="Bank" section="brandingSettings.paymentDetails" fieldKey="bankName" value={paymentDetails.bankName} {...common} />
+                <EditableFooterInput label="Account Number" section="brandingSettings.paymentDetails" fieldKey="accountNumber" value={paymentDetails.accountNumber} {...common} />
+                <EditableFooterInput label="Note" section="brandingSettings.paymentDetails" fieldKey="paymentNote" value={paymentDetails.paymentNote} {...common} />
+            </div>
+            <div className="flex-1 w-full">
+                <h3 className="text-sm font-bold mb-2 uppercase" style={{ color }}>Contact Details</h3>
+                <EditableFooterInput label="Contact" section="brandingSettings.contactDetails" fieldKey="contactName" value={contactDetails.contactName} {...common} />
+                <EditableFooterInput label="Phone" section="brandingSettings.contactDetails" fieldKey="contactPhone" value={contactDetails.contactPhone} {...common} />
+                <EditableFooterInput label="Email" section="brandingSettings.contactDetails" fieldKey="contactEmail" value={contactDetails.contactEmail} {...common} />
+                {showThankYou && (
+                    <div className="mt-3">
+                        <EditableFooterInput label="Note" section="brandingSettings.contactDetails" fieldKey="thankYouNote" value={contactDetails.thankYouNote} {...common} />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+// Shared top-of-document stamp for paid receipts
+const PaidStamp = ({ currentDoc, colorClass = 'text-green-500 border-green-500' }) => (
+    currentDoc.documentDetails.isPaid && currentDoc.documentType === 'Receipt' ? (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+            <span className={`text-8xl font-black opacity-20 transform -rotate-12 select-none border-4 p-8 rounded-xl ${colorClass}`}>
+                {currentDoc.documentDetails.stampText}
+            </span>
+        </div>
+    ) : null
+);
+
+// Module-level (stable identity) so inputs keep focus while typing
+const docInputBase = {
+    A: 'font-bold text-xs text-gray-700',
+    B: 'font-normal text-xs text-gray-700',
+    C: 'font-normal text-xs text-gray-900',
+    E: 'font-normal text-xs text-gray-700',
+};
+const EditableDocInput = ({ variant = 'B', isEditable, primaryColor, value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
+    <input
+        type={type}
+        value={value}
+        onChange={onChange}
+        className={`w-full p-0.5 ${docInputBase[variant]} ${className} ${isEditable ? `border-b ${variant === 'C' ? 'border-gray-400' : 'border-gray-300'} focus:outline-none bg-transparent` : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
+        style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
+        readOnly={!isEditable || readOnly}
+    />
+);
+
 
 // -------------------------------------------------------------
 // Template Component 1: TemplateStyleA (Structured/Modern)
 // -------------------------------------------------------------
 const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
     const { primaryColor, accentColor, logoUrl, companyName, companyInfo, paymentDetails, contactDetails } = brandingSettings;
-
-    const EditableDocInput = ({ value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
-        <input
-            type={type}
-            value={value}
-            onChange={onChange}
-            className={`w-full font-bold p-0.5 text-xs text-gray-700 ${className} ${isEditable ? 'border-b border-gray-300 focus:outline-none bg-transparent' : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
-            style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
-            readOnly={!isEditable || readOnly}
-        />
-    );
 
     return (
         <div id="document-template" className="relative bg-white p-4 sm:p-10 max-w-4xl mx-auto shadow-2xl border border-gray-100 rounded-lg print:p-6 print:max-w-full print:mx-0 print:shadow-none print:border-none">
@@ -475,7 +538,7 @@ const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="text-left p-2 rounded-lg print:border-none print:bg-transparent" style={{ backgroundColor: `${accentColor}20`, border: `1px solid ${accentColor}` }}>
                             <p className="text-xs font-bold text-gray-500 uppercase">DOC NO</p>
-                            <EditableDocInput
+                            <EditableDocInput variant="A" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.documentDetails.docNo}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
                                 style={{ color: accentColor }}
@@ -483,7 +546,7 @@ const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                         </div>
                         <div className="text-left p-2 rounded-lg print:border-none print:bg-transparent" style={{ backgroundColor: `${accentColor}20`, border: `1px solid ${accentColor}` }}>
                             <p className="text-xs font-bold text-gray-500 uppercase">CUSTOMER ID</p>
-                            <EditableDocInput
+                            <EditableDocInput variant="A" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.clientDetails.id}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('clientDetails', 'id', e.target.value)}
                                 style={{ color: accentColor }}
@@ -495,7 +558,7 @@ const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="text-left p-2 rounded-lg print:border-none print:bg-transparent" style={{ backgroundColor: `${accentColor}20`, border: `1px solid ${accentColor}` }}>
                             <p className="text-xs font-bold text-gray-500 uppercase">DATE</p>
-                            <EditableDocInput
+                            <EditableDocInput variant="A" isEditable={isEditable} primaryColor={primaryColor}
                                 type="date"
                                 value={currentDoc.documentDetails.date}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'date', e.target.value)}
@@ -505,7 +568,7 @@ const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                         </div>
                         <div className="text-left p-2 rounded-lg print:border-none print:bg-transparent" style={{ backgroundColor: `${accentColor}20`, border: `1px solid ${accentColor}` }}>
                             <p className="text-xs font-bold text-gray-500 uppercase">TERMS</p>
-                            <EditableDocInput
+                            <EditableDocInput variant="A" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.documentDetails.terms}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
                                 className="font-bold p-0.5 text-gray-700 text-xs mt-1"
@@ -581,17 +644,6 @@ const TemplateStyleA = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
     const { primaryColor, logoUrl, companyName, companyInfo, templateBThankYou } = brandingSettings;
 
-    const EditableDocInput = ({ value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
-        <input
-            type={type}
-            value={value}
-            onChange={onChange}
-            className={`w-full font-normal p-0.5 text-xs text-gray-700 ${className} ${isEditable ? 'border-b border-gray-300 focus:outline-none bg-transparent' : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
-            style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
-            readOnly={!isEditable || readOnly}
-        />
-    );
-
     return (
         <div
             id="document-template"
@@ -632,7 +684,7 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 
                     <div className='p-4 border-l-4 border-r-4 text-xs space-y-1' style={{ borderColor: primaryColor }}>
                         <p><span className="font-bold">{currentDoc.documentType} No:</span>
-                            <EditableDocInput
+                            <EditableDocInput variant="B" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.documentDetails.docNo}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
                                 className="inline w-auto ml-1 font-bold"
@@ -672,7 +724,7 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                     <div className="space-y-1">
                         <p className="text-xs">
                             <span className="font-semibold">Terms:</span>
-                            <EditableDocInput
+                            <EditableDocInput variant="B" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.documentDetails.terms}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
                                 className="inline w-3/4 ml-1"
@@ -680,7 +732,7 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                         </p>
                         <p className="text-xs">
                             <span className="font-semibold">Prepared By:</span>
-                            <EditableDocInput
+                            <EditableDocInput variant="B" isEditable={isEditable} primaryColor={primaryColor}
                                 value={brandingSettings.contactDetails.contactName}
                                 onChange={(e) => handleTemplateDetailChange('brandingSettings.contactDetails', 'contactName', e.target.value)}
                                 className="inline w-3/4 ml-1"
@@ -712,7 +764,7 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                         <tr>
                             <td className="py-1 px-2 text-xs font-medium text-right">TAX RATE (%)</td>
                             <td className="py-1 px-2 text-right text-xs border-b border-gray-200">
-                                <EditableDocInput
+                                <EditableDocInput variant="B" isEditable={isEditable} primaryColor={primaryColor}
                                     type="number"
                                     value={currentDoc.totals.taxRate}
                                     onChange={(e) => isEditable && handleTemplateDetailChange('totals', 'taxRate', e.target.value)}
@@ -748,13 +800,12 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                         templateBThankYou
                     )}
                 </div>
-                <p className="text-xs text-gray-500 mt-2">
+                <p className="text-xs text-gray-500 mt-2 mb-4">
                     Please ensure payment is made to the following account details.
                 </p>
-                <p className="text-xs text-gray-500">
-                    <span className='font-bold'>Account:</span> {brandingSettings.paymentDetails.accountHolder} ({brandingSettings.paymentDetails.bankName}) |
-                    <span className='font-bold'> Acc No:</span> {brandingSettings.paymentDetails.accountNumber}
-                </p>
+                <div className="text-left">
+                    <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} showThankYou={false} />
+                </div>
             </div>
 
             <div className='h-4 print:h-0'></div>
@@ -768,17 +819,6 @@ const TemplateStyleB = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 // -------------------------------------------------------------
 const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
     const { primaryColor, logoUrl, companyName, companyInfo, paymentDetails, contactDetails } = brandingSettings;
-
-    const EditableDocInput = ({ value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
-        <input
-            type={type}
-            value={value}
-            onChange={onChange}
-            className={`w-full font-normal p-0.5 text-xs text-gray-900 ${className} ${isEditable ? 'border-b border-gray-400 focus:outline-none bg-transparent' : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
-            style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
-            readOnly={!isEditable || readOnly}
-        />
-    );
 
     return (
         <div id="document-template" className="relative bg-white p-4 sm:p-10 max-w-4xl mx-auto shadow-2xl border border-gray-900 rounded-lg print:p-6 print:max-w-full print:mx-0 print:shadow-none print:border-none">
@@ -818,7 +858,7 @@ const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 border border-gray-900 bg-white rounded-lg mb-8">
                 <div className='col-span-1'>
                     <p className="text-xs font-bold text-gray-700 uppercase">DOC NO</p>
-                    <EditableDocInput
+                    <EditableDocInput variant="C" isEditable={isEditable} primaryColor={primaryColor}
                         value={currentDoc.documentDetails.docNo}
                         onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
                         className="font-bold text-sm mt-1"
@@ -826,7 +866,7 @@ const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                 </div>
                 <div className='col-span-1'>
                     <p className="text-xs font-bold text-gray-700 uppercase">CUSTOMER ID</p>
-                    <EditableDocInput
+                    <EditableDocInput variant="C" isEditable={isEditable} primaryColor={primaryColor}
                         value={currentDoc.clientDetails.id}
                         className="font-bold text-sm mt-1"
                         readOnly={true}
@@ -834,7 +874,7 @@ const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                 </div>
                 <div className='col-span-1'>
                     <p className="text-xs font-bold text-gray-700 uppercase">DATE</p>
-                    <EditableDocInput
+                    <EditableDocInput variant="C" isEditable={isEditable} primaryColor={primaryColor}
                         type="date"
                         value={currentDoc.documentDetails.date}
                         onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'date', e.target.value)}
@@ -843,7 +883,7 @@ const TemplateStyleC = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                 </div>
                 <div className='col-span-1'>
                     <p className="text-xs font-bold text-gray-700 uppercase">TERMS</p>
-                    <EditableDocInput
+                    <EditableDocInput variant="C" isEditable={isEditable} primaryColor={primaryColor}
                         value={currentDoc.documentDetails.terms}
                         onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
                         className="font-bold text-sm mt-1"
@@ -994,20 +1034,7 @@ const TemplateStyleD = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                     </div>
 
                     <hr className="my-6 border-gray-300" />
-                    <div className="flex justify-between items-start text-xs space-y-4 sm:space-y-0">
-                        <div>
-                            <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Payment Instructions</h3>
-                            <p>Bank: {paymentDetails.bankName}</p>
-                            <p>Account: {paymentDetails.accountNumber}</p>
-                            <p className='font-semibold mt-1'>{paymentDetails.paymentNote}</p>
-                        </div>
-                        <div className="text-right">
-                            <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Contact</h3>
-                            <p>{contactDetails.contactName}</p>
-                            <p>{contactDetails.contactPhone}</p>
-                            <p>{contactDetails.contactEmail}</p>
-                        </div>
-                    </div>
+                    <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
 
                     <div className='h-4 print:h-0'></div>
                 </div>
@@ -1022,17 +1049,6 @@ const TemplateStyleD = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 // -------------------------------------------------------------
 const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, customerList, handleSelectCustomer, handleLineItemChange, handleDeleteItem, handleAddItem, brandingSettings }) => {
     const { primaryColor, logoUrl, companyName, companyInfo, paymentDetails, contactDetails } = brandingSettings;
-
-    const EditableDocInput = ({ value, onChange, className = '', readOnly, style = {}, type = 'text' }) => (
-        <input
-            type={type}
-            value={value}
-            onChange={onChange}
-            className={`w-full font-normal p-0.5 text-xs text-gray-700 ${className} ${isEditable ? 'border-b border-gray-300 focus:outline-none bg-transparent' : 'border-none bg-transparent'} print:border-none print:bg-transparent print:shadow-none`}
-            style={{ borderBottomColor: isEditable ? primaryColor : undefined, ...style }}
-            readOnly={!isEditable || readOnly}
-        />
-    );
 
     return (
         <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-2xl border border-gray-200 rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none print:border-none">
@@ -1061,7 +1077,7 @@ const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 
                 <div className="text-right">
                     <p className='text-sm font-bold uppercase'>Doc No:</p>
-                    <EditableDocInput
+                    <EditableDocInput variant="E" isEditable={isEditable} primaryColor={primaryColor}
                         value={currentDoc.documentDetails.docNo}
                         onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'docNo', e.target.value)}
                         className="inline w-auto ml-1 font-bold text-lg text-white"
@@ -1095,7 +1111,7 @@ const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                 <div className="flex justify-end mb-8">
                     <div className='flex space-x-4 text-xs font-semibold p-3 border border-gray-300 rounded-lg'>
                         <p>Date:
-                            <EditableDocInput
+                            <EditableDocInput variant="E" isEditable={isEditable} primaryColor={primaryColor}
                                 type="date"
                                 value={currentDoc.documentDetails.date}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'date', e.target.value)}
@@ -1103,7 +1119,7 @@ const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                             />
                         </p>
                         <p>Terms:
-                            <EditableDocInput
+                            <EditableDocInput variant="E" isEditable={isEditable} primaryColor={primaryColor}
                                 value={currentDoc.documentDetails.terms}
                                 onChange={(e) => isEditable && handleTemplateDetailChange('documentDetails', 'terms', e.target.value)}
                                 className="inline w-auto ml-1"
@@ -1132,17 +1148,7 @@ const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
                 </div>
 
                 <hr className="my-6 border-gray-300" />
-                <div className="text-xs">
-                    <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Payment Details</h3>
-                    <p className='font-semibold'>{paymentDetails.accountHolder} ({paymentDetails.bankName}) - Acc No: {paymentDetails.accountNumber}</p>
-                    <p className='mt-1'>{paymentDetails.paymentNote}</p>
-
-                    <div className='mt-4'>
-                        <h3 className="text-sm font-bold mb-2 uppercase" style={{ color: primaryColor }}>Contact / Note</h3>
-                        <p>{contactDetails.contactName} - {contactDetails.contactPhone} / {contactDetails.contactEmail}</p>
-                        <p className='font-semibold mt-1'>{contactDetails.thankYouNote}</p>
-                    </div>
-                </div>
+                <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
 
                 <div className='h-4 print:h-0'></div>
             </div>
@@ -1154,6 +1160,253 @@ const TemplateStyleE = ({ currentDoc, isEditable, handleTemplateDetailChange, cu
 // -------------------------------------------------------------
 // Branding Settings Modal Component
 // -------------------------------------------------------------
+// -------------------------------------------------------------
+// Shared helpers for Templates F - J
+// -------------------------------------------------------------
+const DocInput = ({ value, onChange, isEditable, color, className = '', type = 'text', readOnly = false }) => (
+    <input
+        type={type}
+        value={value}
+        onChange={onChange}
+        className={`w-full p-0.5 text-xs bg-transparent ${className} ${isEditable && !readOnly ? 'border-b border-gray-300 focus:outline-none' : 'border-none'} print:border-none print:shadow-none`}
+        style={{ borderBottomColor: isEditable ? color : undefined }}
+        readOnly={!isEditable || readOnly}
+    />
+);
+
+const LogoImg = ({ logoUrl, className = '' }) => (
+    <img
+        src={logoUrl}
+        alt="Company Logo"
+        className={`w-auto object-contain rounded-lg ${className}`}
+        onError={(e) => { e.target.onerror = null; e.target.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><rect width='120' height='60' fill='%23ccc'/><text x='60' y='35' font-size='10' text-anchor='middle' fill='%23666'>Logo</text></svg>"; }}
+    />
+);
+
+const MetaFields = ({ currentDoc, isEditable, handleTemplateDetailChange, color, labelClass = 'text-gray-500' }) => (
+    <>
+        {[
+            { label: 'Doc No', section: 'documentDetails', key: 'docNo', value: currentDoc.documentDetails.docNo },
+            { label: 'Date', section: 'documentDetails', key: 'date', value: currentDoc.documentDetails.date, type: 'date' },
+            { label: 'Terms', section: 'documentDetails', key: 'terms', value: currentDoc.documentDetails.terms },
+            { label: 'Customer ID', section: 'clientDetails', key: 'id', value: currentDoc.clientDetails.id, readOnly: true },
+        ].map(f => (
+            <div key={f.label}>
+                <p className={`text-xs font-bold uppercase ${labelClass}`}>{f.label}</p>
+                <DocInput
+                    type={f.type || 'text'}
+                    value={f.value}
+                    readOnly={f.readOnly}
+                    isEditable={isEditable}
+                    color={color}
+                    className="font-bold text-gray-800"
+                    onChange={(e) => isEditable && handleTemplateDetailChange(f.section, f.key, e.target.value)}
+                />
+            </div>
+        ))}
+    </>
+);
+
+const ItemsAndTotals = ({ p, tableStyle, totalsStyle }) => (
+    <>
+        <LineItemsTable
+            items={p.currentDoc.lineItems}
+            isEditable={p.isEditable}
+            onItemChange={p.handleLineItemChange}
+            onDeleteItem={p.handleDeleteItem}
+            onAddItem={p.handleAddItem}
+            brandingSettings={p.brandingSettings}
+            style={tableStyle}
+        />
+        <TotalsSummary
+            totals={p.currentDoc.totals}
+            isEditable={p.isEditable}
+            onTotalChange={(key, value) => p.handleTemplateDetailChange('totals', key, value)}
+            brandingSettings={p.brandingSettings}
+            style={totalsStyle}
+        />
+    </>
+);
+
+const ClientBlock = ({ p, style }) => (
+    <ClientDetailsBlock
+        details={p.currentDoc.clientDetails}
+        isEditable={p.isEditable}
+        onDetailChange={p.handleTemplateDetailChange}
+        customers={p.customerList}
+        onSelectCustomer={p.handleSelectCustomer}
+        brandingSettings={p.brandingSettings}
+        style={style}
+    />
+);
+
+// -------------------------------------------------------------
+// Template Component 6: TemplateStyleF (Compact)
+// -------------------------------------------------------------
+const TemplateStyleF = (p) => {
+    const { currentDoc, isEditable, handleTemplateDetailChange, brandingSettings } = p;
+    const { primaryColor, logoUrl, companyName, companyInfo } = brandingSettings;
+    return (
+        <div id="document-template" className="relative bg-white p-4 sm:p-6 max-w-3xl mx-auto shadow-lg border border-gray-200 rounded-lg print:p-4 print:max-w-full print:mx-0 print:shadow-none print:border-none">
+            <PaidStamp currentDoc={currentDoc} />
+            <div className="flex justify-between items-center mb-3 pb-3 border-b-2" style={{ borderBottomColor: primaryColor }}>
+                <div className="flex items-center space-x-3">
+                    <LogoImg logoUrl={logoUrl} className="max-w-[80px] max-h-[40px]" />
+                    <div className="text-xs">
+                        <p className="text-sm font-bold" style={{ color: primaryColor }}>{companyName}</p>
+                        <p>{companyInfo.address} | {companyInfo.phone}</p>
+                        <p>{companyInfo.email} | VAT {companyInfo.vatNo}</p>
+                    </div>
+                </div>
+                <h2 className="text-xl font-extrabold uppercase" style={{ color: primaryColor }}>{currentDoc.documentType}</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                <MetaFields currentDoc={currentDoc} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+            </div>
+            <ClientBlock p={p} style="minimal" />
+            <ItemsAndTotals p={p} tableStyle="simple" totalsStyle="modern" />
+            <hr className="my-4 border-gray-300" />
+            <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+        </div>
+    );
+};
+
+// -------------------------------------------------------------
+// Template Component 7: TemplateStyleG (Corporate)
+// -------------------------------------------------------------
+const TemplateStyleG = (p) => {
+    const { currentDoc, isEditable, handleTemplateDetailChange, brandingSettings } = p;
+    const { logoUrl, companyName, companyInfo } = brandingSettings;
+    return (
+        <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-xl border border-gray-900 rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none">
+            <PaidStamp currentDoc={currentDoc} colorClass="text-gray-900 border-gray-900" />
+            <div className="bg-gray-900 text-white px-8 py-4 flex justify-between items-center">
+                <h2 className="text-3xl font-extrabold uppercase tracking-widest">{currentDoc.documentType}</h2>
+                <LogoImg logoUrl={logoUrl} className="max-w-[110px] max-h-[50px] bg-white p-1" />
+            </div>
+            <div className="p-4 sm:p-8">
+                <div className="flex flex-col sm:flex-row justify-between mb-6 text-xs">
+                    <div>
+                        <p className="text-base font-bold text-gray-900">{companyName}</p>
+                        <p>{companyInfo.address}</p>
+                        <p>Phone: {companyInfo.phone}</p>
+                        <p>Email: {companyInfo.email}</p>
+                        <p>VAT No: {companyInfo.vatNo}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 mt-4 sm:mt-0 p-3 border border-gray-900">
+                        <MetaFields currentDoc={currentDoc} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color="#000" labelClass="text-gray-700" />
+                    </div>
+                </div>
+                <ClientBlock p={p} style="monotone" />
+                <ItemsAndTotals p={p} tableStyle="monotone" totalsStyle="monotone" />
+                <hr className="my-6 border-gray-900" />
+                <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color="#000" />
+            </div>
+        </div>
+    );
+};
+
+// -------------------------------------------------------------
+// Template Component 8: TemplateStyleH (Elegant / Centered)
+// -------------------------------------------------------------
+const TemplateStyleH = (p) => {
+    const { currentDoc, isEditable, handleTemplateDetailChange, brandingSettings } = p;
+    const { primaryColor, accentColor, logoUrl, companyName, companyInfo } = brandingSettings;
+    return (
+        <div id="document-template" className="relative bg-white p-6 sm:p-12 max-w-4xl mx-auto shadow-lg border border-gray-100 rounded-lg font-serif print:p-6 print:max-w-full print:mx-0 print:shadow-none print:border-none">
+            <PaidStamp currentDoc={currentDoc} />
+            <div className="text-center mb-6">
+                <div className="flex justify-center mb-2"><LogoImg logoUrl={logoUrl} className="max-w-[110px] max-h-[55px]" /></div>
+                <p className="text-2xl font-bold tracking-widest uppercase" style={{ color: primaryColor }}>{companyName}</p>
+                <p className="text-xs text-gray-600">{companyInfo.address} &bull; {companyInfo.phone} &bull; {companyInfo.email}</p>
+                <p className="text-xs text-gray-600">VAT No: {companyInfo.vatNo}</p>
+                <div className="flex items-center justify-center mt-4">
+                    <div className="flex-1 h-px" style={{ backgroundColor: accentColor }}></div>
+                    <h2 className="mx-4 text-xl uppercase tracking-[0.4em]" style={{ color: primaryColor }}>{currentDoc.documentType}</h2>
+                    <div className="flex-1 h-px" style={{ backgroundColor: accentColor }}></div>
+                </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center mb-6">
+                <MetaFields currentDoc={currentDoc} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+            </div>
+            <ClientBlock p={p} style="minimal" />
+            <ItemsAndTotals p={p} tableStyle="simple" totalsStyle="monotone" />
+            <div className="my-6 h-px" style={{ backgroundColor: accentColor }}></div>
+            <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+        </div>
+    );
+};
+
+// -------------------------------------------------------------
+// Template Component 9: TemplateStyleI (Dark Header)
+// -------------------------------------------------------------
+const TemplateStyleI = (p) => {
+    const { currentDoc, isEditable, handleTemplateDetailChange, brandingSettings } = p;
+    const { primaryColor, accentColor, logoUrl, companyName, companyInfo } = brandingSettings;
+    return (
+        <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-2xl rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none">
+            <PaidStamp currentDoc={currentDoc} />
+            <div className="p-6 sm:p-8 text-white flex flex-col sm:flex-row justify-between items-start" style={{ backgroundColor: '#1f2937' }}>
+                <div>
+                    <LogoImg logoUrl={logoUrl} className="max-w-[120px] max-h-[55px] mb-2" />
+                    <p className="text-lg font-bold">{companyName}</p>
+                    <p className="text-xs text-gray-300">{companyInfo.address}</p>
+                    <p className="text-xs text-gray-300">{companyInfo.phone} | {companyInfo.email}</p>
+                    <p className="text-xs text-gray-300">VAT No: {companyInfo.vatNo}</p>
+                </div>
+                <div className="mt-4 sm:mt-0 sm:text-right">
+                    <h2 className="text-4xl font-extrabold uppercase" style={{ color: accentColor }}>{currentDoc.documentType}</h2>
+                    <p className="text-sm text-gray-300 mt-1">{currentDoc.documentDetails.docNo}</p>
+                </div>
+            </div>
+            <div className="h-1" style={{ backgroundColor: accentColor }}></div>
+            <div className="p-4 sm:p-8">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-3 mb-6 rounded-lg bg-gray-50 border border-gray-200">
+                    <MetaFields currentDoc={currentDoc} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+                </div>
+                <ClientBlock p={p} />
+                <ItemsAndTotals p={p} tableStyle="modern" totalsStyle="modern" />
+                <hr className="my-6 border-gray-300" />
+                <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+            </div>
+        </div>
+    );
+};
+
+// -------------------------------------------------------------
+// Template Component 10: TemplateStyleJ (Accent Strip)
+// -------------------------------------------------------------
+const TemplateStyleJ = (p) => {
+    const { currentDoc, isEditable, handleTemplateDetailChange, brandingSettings } = p;
+    const { primaryColor, accentColor, logoUrl, companyName, companyInfo } = brandingSettings;
+    return (
+        <div id="document-template" className="relative bg-white max-w-4xl mx-auto shadow-xl border border-gray-100 rounded-lg overflow-hidden print:max-w-full print:mx-0 print:shadow-none print:border-none">
+            <PaidStamp currentDoc={currentDoc} />
+            <div className="h-4" style={{ backgroundColor: primaryColor }}></div>
+            <div className="h-1" style={{ backgroundColor: accentColor }}></div>
+            <div className="p-4 sm:p-10">
+                <div className="flex flex-col sm:flex-row justify-between items-start mb-8">
+                    <div>
+                        <h2 className="text-5xl font-black uppercase mb-3" style={{ color: primaryColor }}>{currentDoc.documentType}</h2>
+                        <LogoImg logoUrl={logoUrl} className="max-w-[130px] max-h-[60px] mb-2" />
+                        <p className="text-sm font-bold text-gray-800">{companyName}</p>
+                        <p className="text-xs">{companyInfo.address}</p>
+                        <p className="text-xs">{companyInfo.phone} | {companyInfo.email}</p>
+                        <p className="text-xs">VAT No: {companyInfo.vatNo}</p>
+                    </div>
+                    <div className="mt-4 sm:mt-0 grid grid-cols-2 gap-3 p-4 rounded-lg w-full sm:w-80" style={{ backgroundColor: `${primaryColor}10`, border: `1px solid ${primaryColor}` }}>
+                        <MetaFields currentDoc={currentDoc} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+                    </div>
+                </div>
+                <ClientBlock p={p} />
+                <ItemsAndTotals p={p} tableStyle="modern" totalsStyle="modern" />
+                <div className="my-6 h-px bg-gray-300"></div>
+                <EditableFooter brandingSettings={brandingSettings} isEditable={isEditable} handleTemplateDetailChange={handleTemplateDetailChange} color={primaryColor} />
+            </div>
+        </div>
+    );
+};
+
 const BrandingSettingsModal = ({ isOpen, onClose, brandingSettings, handleBrandingChange, handleTemplateDetailChange, handleLogoFileUpload, logoInputRef }) => {
     if (!isOpen) return null;
 
@@ -1379,7 +1632,7 @@ const App = () => {
         getInitialState('brandingSettings', defaultBrandingSettings)
     );
     const [currentDoc, setCurrentDoc] = useState(() =>
-        getInitialState('currentDoc', initialData('Invoice', null, brandingSettings.defaultTemplateStyle))
+        getInitialState('currentDoc', initialData('Invoice', null, brandingSettings.defaultTemplateStyle, getCompanyPrefix(brandingSettings.companyName)))
     );
     const [documentLedger, setDocumentLedger] = useState(() =>
         getInitialState('documentLedger', sampleLedger)
@@ -1550,21 +1803,33 @@ const App = () => {
         setIsEditable(false);
     };
 
-    const handleNewDocument = (docType) => {
-        const lastDoc = documentLedger
-            .filter(doc => doc.documentDetails.docNo.startsWith('RS'))
-            .sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo))[0];
+    // Prefix follows the company name; numbering continues across name changes
+    const docPrefix = getCompanyPrefix(brandingSettings.companyName);
 
-        let sequenceNum = 1;
-        if (lastDoc) {
-            const parts = lastDoc.documentDetails.docNo.split('-');
-            sequenceNum = parseInt(parts[parts.length - 1], 10) + 1;
+    // Highest trailing sequence number across all documents (any prefix), plus one
+    const getNextSequence = () => {
+        const max = documentLedger.reduce((m, doc) => Math.max(m, getSequenceFromDocNo(doc?.documentDetails?.docNo)), 0);
+        return max + 1;
+    };
+
+    // If the company name changes, an unsaved draft picks up the new prefix (saved documents keep their numbers)
+    useEffect(() => {
+        const isSaved = documentLedger.some(d => d.id === currentDoc.id);
+        if (isSaved) return;
+        const docNo = currentDoc.documentDetails.docNo || '';
+        const updated = docNo.replace(/^[A-Z0-9]+(?=-\d{4}-)/, docPrefix);
+        if (updated !== docNo) {
+            setCurrentDoc(prev => ({ ...prev, documentDetails: { ...prev.documentDetails, docNo: updated } }));
         }
+    }, [docPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
-        const newDocId = generateDateBasedID('RS', sequenceNum);
+    const handleNewDocument = (docType) => {
+        const sequenceNum = getNextSequence();
+
+        const newDocId = generateDateBasedID(docPrefix, sequenceNum);
         const defaultTemplate = brandingSettings.defaultTemplateStyle || 'StyleA';
 
-        const newDoc = initialData(docType, newDocId, defaultTemplate);
+        const newDoc = initialData(docType, newDocId, defaultTemplate, docPrefix);
         newDoc.documentDetails.docNo = newDocId;
 
         setCurrentDoc(newDoc);
@@ -1592,7 +1857,10 @@ const App = () => {
         const customerToLoad = customerList.find(c => c.id === customerId);
         if (customerToLoad) {
             const defaultTemplate = brandingSettings.defaultTemplateStyle || 'StyleA';
-            const newDoc = initialData('Invoice', null, defaultTemplate);
+            const newDoc = initialData('Invoice', null, defaultTemplate, docPrefix);
+            const newNo = generateDateBasedID(docPrefix, getNextSequence());
+            newDoc.id = newNo;
+            newDoc.documentDetails.docNo = newNo;
             newDoc.clientDetails = customerToLoad;
             setCurrentDoc(newDoc);
             setSectionTitle('Invoices');
@@ -1629,10 +1897,45 @@ const App = () => {
         setIsEditable(false);
     };
 
+    // Approving a quotation converts it into an outstanding invoice with a fresh document number
+    const approveQuotation = () => {
+        if (currentDoc.documentType !== 'Quotation') return;
+
+        const oldDocNo = currentDoc.documentDetails.docNo;
+        const newDocNo = generateDateBasedID(docPrefix, getNextSequence());
+
+        const invoice = {
+            ...currentDoc,
+            documentType: 'Invoice',
+            status: 'Outstanding',
+            convertedFromQuotation: oldDocNo,
+            documentDetails: {
+                ...currentDoc.documentDetails,
+                docNo: newDocNo,
+                date: new Date().toISOString().split('T')[0],
+                isPaid: false,
+                stampText: '',
+            },
+            totals: recalculateTotals(currentDoc.lineItems, currentDoc.totals.taxRate),
+        };
+
+        // Same id => the quotation entry is replaced, so it leaves Quotations and appears under Invoices
+        setDocumentLedger(prevLedger => {
+            const withoutOld = prevLedger.filter(doc => doc.id !== currentDoc.id);
+            return [...withoutOld, invoice].sort((a, b) =>
+                a.documentDetails.docNo.localeCompare(b.documentDetails.docNo)
+            );
+        });
+        setCurrentDoc(invoice);
+        setSectionTitle('Invoices');
+        setIsEditable(false);
+        showModal(`Quotation ${oldDocNo} approved and converted to Invoice ${newDocNo}.`);
+    };
+
     const handleDeleteDocument = () => {
         if (window.confirm(`Are you sure you want to permanently delete document ${currentDoc.documentDetails.docNo}? This cannot be undone.`)) {
             setDocumentLedger(prevLedger => prevLedger.filter(doc => doc.id !== currentDoc.id));
-            setCurrentDoc(initialData('Invoice', null, brandingSettings.defaultTemplateStyle));
+            setCurrentDoc(initialData('Invoice', null, brandingSettings.defaultTemplateStyle, docPrefix));
             setIsEditable(true);
             showModal(`Document ${currentDoc.documentDetails.docNo} deleted.`);
         }
@@ -1708,20 +2011,11 @@ const App = () => {
             const defaultTemplate = brandingSettings?.defaultTemplateStyle || 'StyleA';
 
             const existingDocs = Array.isArray(documentLedger) ? documentLedger : [];
-            const lastDoc = existingDocs
-                .filter((d) => d?.documentDetails?.docNo?.startsWith('RS'))
-                .sort((a, b) => b.documentDetails.docNo.localeCompare(a.documentDetails.docNo))[0];
-
-            let nextSeq = 1;
-            if (lastDoc?.documentDetails?.docNo) {
-                const parts = lastDoc.documentDetails.docNo.split('-');
-                const parsedSeq = parseInt(parts[parts.length - 1], 10);
-                if (!Number.isNaN(parsedSeq)) nextSeq = parsedSeq + 1;
-            }
+            const nextSeq = existingDocs.reduce((m, d) => Math.max(m, getSequenceFromDocNo(d?.documentDetails?.docNo)), 0) + 1;
 
             const today = new Date().toISOString().split('T')[0];
             const generatedDocNo =
-                incoming.documentDetails?.docNo || generateDateBasedID('RS', nextSeq);
+                incoming.documentDetails?.docNo || generateDateBasedID(getCompanyPrefix(brandingSettings?.companyName), nextSeq);
 
             const rawItems =
                 Array.isArray(incoming.lineItems) && incoming.lineItems.length > 0
@@ -1751,7 +2045,8 @@ const App = () => {
             const baseDoc = initialData(
                 docType,
                 generatedDocNo,
-                incoming.templateStyle || defaultTemplate
+                incoming.templateStyle || defaultTemplate,
+                getCompanyPrefix(brandingSettings?.companyName)
             );
 
             const importedDoc = {
@@ -1890,6 +2185,18 @@ const App = () => {
 
 
     // --- COMPONENT RENDERING LOGIC ---
+
+    const templateProps = {
+        currentDoc,
+        isEditable,
+        handleTemplateDetailChange,
+        customerList,
+        handleSelectCustomer: loadCustomerFromList,
+        handleLineItemChange,
+        handleDeleteItem,
+        handleAddItem,
+        brandingSettings,
+    };
 
     if (!isLoggedIn) {
         return (
@@ -2124,6 +2431,15 @@ const App = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end w-full md:w-auto gap-2 md:gap-3">
+                        {currentDoc.documentType === 'Quotation' && (
+                            <button
+                                onClick={approveQuotation}
+                                className="flex items-center text-white py-2 px-4 rounded-lg font-semibold transition shadow-md text-sm hover:opacity-90"
+                                style={{ backgroundColor: brandingSettings.accentColor, color: '#111' }}
+                            >
+                                <CheckCircle size={16} className="mr-2 hidden sm:block" /> Approve &amp; Convert to Invoice
+                            </button>
+                        )}
                         {isEditable && currentDoc.documentType !== 'Receipt' && (
                             <button
                                 onClick={markAsPaid}
@@ -2201,8 +2517,17 @@ const App = () => {
                 <div className="flex-1 p-4 sm:p-8 overflow-y-auto print:p-0 print:overflow-visible print:bg-white">
                     {(() => {
                         switch (currentDoc.templateStyle) {
-                            case 'StyleA':
+                            case 'StyleF':
+                                return <TemplateStyleF {...templateProps} />;
                             case 'StyleG':
+                                return <TemplateStyleG {...templateProps} />;
+                            case 'StyleH':
+                                return <TemplateStyleH {...templateProps} />;
+                            case 'StyleI':
+                                return <TemplateStyleI {...templateProps} />;
+                            case 'StyleJ':
+                                return <TemplateStyleJ {...templateProps} />;
+                            case 'StyleA':
                             default:
                                 return (
                                     <TemplateStyleA
@@ -2218,7 +2543,6 @@ const App = () => {
                                     />
                                 );
                             case 'StyleB':
-                            case 'StyleF':
                                 return (
                                     <TemplateStyleB
                                         currentDoc={currentDoc}
