@@ -4,6 +4,8 @@ import { LogIn, FileText, Settings, Download, Upload, Plus, Search, Calendar, Do
 // 1. IMPORT FIREBASE FUNCTIONS
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import html2pdf from 'html2pdf.js';
+import { matchExistingLedgerCustomer, resolveUnpaidInvoice } from './ledgerImport.js';
 
 // --- 1. FIREBASE & AUTH CONFIGURATION (Client-side) ---
 const firebaseConfig = {
@@ -83,6 +85,73 @@ const generateDateBasedID = (prefix, sequenceNum) => {
     const DD = String(date.getDate()).padStart(2, '0');
     const num = String(sequenceNum).padStart(3, '0');
     return `${prefix}-${YYYY}-${MM}-${DD}-${num}`;
+};
+
+const sendJarvisCallback = async (callback, payload) => {
+    const callbackUrl = new URL(callback?.url || '');
+    if (
+        callbackUrl.protocol !== 'http:' ||
+        !['127.0.0.1', 'localhost'].includes(callbackUrl.hostname) ||
+        callbackUrl.pathname !== '/ledger-document' ||
+        callbackUrl.username ||
+        callbackUrl.password ||
+        callbackUrl.search ||
+        callbackUrl.hash ||
+        !callback?.token
+    ) {
+        throw new Error('Invalid Jarvis callback address.');
+    }
+
+    const response = await fetch(callbackUrl.href, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${callback.token}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error(`Jarvis callback returned HTTP ${response.status}.`);
+};
+
+const createLedgerPdfBase64 = async () => {
+    const source = document.getElementById('document-template');
+    if (!source) throw new Error('Ledger App could not find the document print view.');
+
+    const printable = source.cloneNode(true);
+    Array.from(printable.querySelectorAll('*'))
+        .filter((element) => element.classList.contains('print:hidden'))
+        .forEach((element) => element.remove());
+    Object.assign(printable.style, {
+        position: 'fixed',
+        left: '-10000px',
+        top: '0',
+        width: '794px',
+        maxWidth: '794px',
+        backgroundColor: '#ffffff',
+        zIndex: '-1',
+    });
+    document.body.appendChild(printable);
+
+    try {
+        const pdfBlob = await html2pdf()
+            .set({
+                margin: 10,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['css', 'legacy'] },
+            })
+            .from(printable)
+            .outputPdf('blob');
+        return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+            reader.onerror = () => reject(new Error('Ledger App could not encode the PDF for Jarvis.'));
+            reader.readAsDataURL(pdfBlob);
+        });
+    } finally {
+        printable.remove();
+    }
 };
 
 const getIDCycleYear = (date) => {
@@ -1819,6 +1888,9 @@ const App = () => {
     const [customerList, setCustomerList] = useState(() =>
         getInitialState('customerList', tempSampleCustomers)
     );
+    const [jarvisExportPending, setJarvisExportPending] = useState(null);
+    const jarvisImportHandledRef = useRef(false);
+    const jarvisExportStartedRef = useRef(new Set());
 
     // UI State
     const [sectionTitle, setSectionTitle] = useState('Invoices');
@@ -2198,116 +2270,227 @@ const App = () => {
 
     // URL Hash Import Hook (#import=<encoded-json> from jarvis-interface-2.0)
     useEffect(() => {
+        if (!isLoggedIn || jarvisImportHandledRef.current) return;
         const hash = window.location.hash || '';
         if (!hash.startsWith('#import=')) return;
+        jarvisImportHandledRef.current = true;
+
+        let callback = null;
+        const reportImportFailure = (message) => {
+            showModal(message);
+            if (callback) {
+                sendJarvisCallback(callback, { error: message, savedInLedger: false, document: {} })
+                    .catch((error) => console.error('Failed to report Ledger import error to Jarvis:', error));
+            }
+        };
 
         try {
             const rawPayload = decodeURIComponent(hash.slice('#import='.length));
             const incoming = JSON.parse(rawPayload);
-            if (!incoming || typeof incoming !== 'object') return;
+            if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+                reportImportFailure('Ledger App received an invalid document request.');
+                return;
+            }
+            callback = incoming.jarvisCallback || null;
 
             const validTypes = ['Invoice', 'Quotation', 'Receipt'];
-            const docType = validTypes.includes(incoming.documentType) ? incoming.documentType : 'Invoice';
-            const defaultTemplate = brandingSettings?.defaultTemplateStyle || 'StyleA';
+            const docType = incoming.documentType;
+            if (!validTypes.includes(docType)) {
+                reportImportFailure('Ledger App received an unsupported document type.');
+                return;
+            }
 
-            const existingDocs = Array.isArray(documentLedger) ? documentLedger : [];
-            const nextSeq = existingDocs.reduce((m, d) => Math.max(m, getSequenceFromDocNo(d?.documentDetails?.docNo)), 0) + 1;
+            const requiresExistingClient = incoming.requireExistingClient === true || Boolean(callback);
+            const clientMatch = matchExistingLedgerCustomer(incoming.clientDetails || {}, customerList);
+            if (clientMatch.error && clientMatch.error.startsWith('More than one')) {
+                reportImportFailure(`${clientMatch.error} No document was created.`);
+                return;
+            }
+            if (requiresExistingClient && !clientMatch.customer) {
+                reportImportFailure(clientMatch.error);
+                return;
+            }
 
-            const today = new Date().toISOString().split('T')[0];
-            const generatedDocNo =
-                incoming.documentDetails?.docNo || generateDateBasedID(getCompanyPrefix(brandingSettings?.companyName), nextSeq);
+            let clientDetails = clientMatch.customer
+                ? { ...clientMatch.customer }
+                : {
+                      ...initialClient,
+                      ...(incoming.clientDetails || {}),
+                      id: incoming.clientDetails?.id || 'NEW-CLIENT',
+                  };
+            let receiptSource = null;
+            if (docType === 'Receipt') {
+                if (incoming.paymentConfirmed !== true) {
+                    reportImportFailure('A receipt requires explicit full-payment confirmation. No document was created.');
+                    return;
+                }
+                const invoiceResult = resolveUnpaidInvoice(
+                    incoming.sourceDocumentNo,
+                    clientDetails,
+                    documentLedger,
+                );
+                if (invoiceResult.error) {
+                    reportImportFailure(`${invoiceResult.error} No receipt was created.`);
+                    return;
+                }
+                receiptSource = invoiceResult.invoice;
+            }
 
             const rawItems =
-                Array.isArray(incoming.lineItems) && incoming.lineItems.length > 0
-                    ? incoming.lineItems
-                    : [{ description: 'Service / Product', qty: 1, unitPrice: 0, amount: 0 }];
-
+                docType === 'Receipt'
+                    ? receiptSource?.lineItems || []
+                    : Array.isArray(incoming.lineItems)
+                      ? incoming.lineItems
+                      : [];
+            if (rawItems.length === 0) {
+                reportImportFailure(`${docType} needs at least one Ledger line item. No document was created.`);
+                return;
+            }
             const normalizedItems = rawItems.map((item) => {
-                const qty = parseFloat(item.qty) || 1;
-                const unitPrice = parseFloat(item.unitPrice) || 0;
-                return {
-                    description: String(item.description || 'Line Item'),
-                    qty,
-                    unitPrice,
-                    amount: qty * unitPrice,
-                };
+                const qty = Number(item?.qty ?? 1);
+                const unitPrice = Number(item?.unitPrice ?? 0);
+                const description = String(item?.description || '').trim();
+                if (!description || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+                    throw new Error('Ledger App received an invalid line item.');
+                }
+                return { description, qty, unitPrice, amount: qty * unitPrice };
             });
-
-            const taxRate = parseFloat(incoming.totals?.taxRate ?? 15) || 0;
+            const taxRate = Number(receiptSource?.totals?.taxRate ?? incoming.totals?.taxRate ?? 15);
+            if (!Number.isFinite(taxRate) || taxRate < 0) {
+                reportImportFailure('Ledger App received an invalid tax rate. No document was created.');
+                return;
+            }
             const computedTotals = recalculateTotals(normalizedItems, taxRate);
+            if (!Number.isFinite(computedTotals.totalDue) || computedTotals.totalDue <= 0) {
+                reportImportFailure(`${docType} must have a positive total. No document was created.`);
+                return;
+            }
 
-            const clientDetails = {
-                ...initialClient,
-                ...(incoming.clientDetails || {}),
-                id: incoming.clientDetails?.id || 'NEW-CLIENT',
-            };
+            if (!clientMatch.customer && !requiresExistingClient && clientDetails.name && clientDetails.name !== 'New Client Name') {
+                const newCustomerId = generateDateBasedID('CUST', customerList.length + 1);
+                clientDetails = { ...clientDetails, id: newCustomerId };
+                setCustomerList((previous) => [...(Array.isArray(previous) ? previous : []), clientDetails]);
+            }
 
+            const existingDocs = Array.isArray(documentLedger) ? documentLedger : [];
+            const nextSeq =
+                existingDocs.reduce((max, document) => Math.max(max, getSequenceFromDocNo(document?.documentDetails?.docNo)), 0) + 1;
+            const generatedDocNo =
+                String(incoming.documentDetails?.docNo || '').trim() ||
+                generateDateBasedID(getCompanyPrefix(brandingSettings?.companyName), nextSeq);
+            if (existingDocs.some((document) => document?.documentDetails?.docNo === generatedDocNo)) {
+                reportImportFailure(`Ledger document number ${generatedDocNo} already exists. No document was created.`);
+                return;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            const defaultTemplate = brandingSettings?.defaultTemplateStyle || 'StyleA';
+            const invoiceNo = receiptSource?.documentDetails?.docNo || '';
             const baseDoc = initialData(
                 docType,
                 generatedDocNo,
                 incoming.templateStyle || defaultTemplate,
-                getCompanyPrefix(brandingSettings?.companyName)
+                getCompanyPrefix(brandingSettings?.companyName),
             );
-
             const importedDoc = {
                 ...baseDoc,
                 id: generatedDocNo,
                 documentType: docType,
-                status:
-                    incoming.status ||
-                    (docType === 'Receipt' ? 'Paid' : docType === 'Quotation' ? 'Pending' : 'Outstanding'),
+                status: docType === 'Receipt' ? 'Paid' : docType === 'Quotation' ? 'Pending' : 'Outstanding',
                 templateStyle: incoming.templateStyle || defaultTemplate,
                 documentDetails: {
                     ...baseDoc.documentDetails,
                     ...(incoming.documentDetails || {}),
                     docNo: generatedDocNo,
                     date: incoming.documentDetails?.date || today,
-                    isPaid: docType === 'Receipt' || Boolean(incoming.documentDetails?.isPaid),
-                    stampText: docType === 'Receipt' ? incoming.documentDetails?.stampText || 'RECEIPT - PAID' : '',
+                    terms: docType === 'Receipt' ? `Paid in full against ${invoiceNo}` : incoming.documentDetails?.terms || 'Due Upon Receipt',
+                    isPaid: docType === 'Receipt',
+                    stampText: docType === 'Receipt' ? 'RECEIPT - PAID' : '',
                 },
                 clientDetails,
                 lineItems: normalizedItems,
                 totals: computedTotals,
+                ...(docType === 'Receipt' ? { sourceDocumentNo: invoiceNo } : {}),
             };
 
-            setDocumentLedger((prev) => {
-                const safePrev = Array.isArray(prev) ? prev : [];
-                const withoutDup = safePrev.filter(
-                    (d) => d?.id !== importedDoc.id && d?.documentDetails?.docNo !== generatedDocNo
+            setDocumentLedger((previous) => {
+                const safePrevious = Array.isArray(previous) ? previous : [];
+                const updated = safePrevious.map((document) =>
+                    receiptSource && document?.id === receiptSource.id
+                        ? {
+                              ...document,
+                              status: 'Paid',
+                              documentDetails: {
+                                  ...document.documentDetails,
+                                  isPaid: true,
+                                  stampText: 'PAID',
+                              },
+                          }
+                        : document,
                 );
-                return [...withoutDup, importedDoc].sort((a, b) =>
-                    (a?.documentDetails?.docNo || '').localeCompare(b?.documentDetails?.docNo || '')
+                return [...updated, importedDoc].sort((a, b) =>
+                    (a?.documentDetails?.docNo || '').localeCompare(b?.documentDetails?.docNo || ''),
                 );
             });
 
-            if (clientDetails.name && clientDetails.name !== 'New Client Name') {
-                setCustomerList((prev) => {
-                    const safePrev = Array.isArray(prev) ? prev : [];
-                    const exists = safePrev.some(
-                        (c) =>
-                            (clientDetails.id !== 'NEW-CLIENT' && c?.id === clientDetails.id) ||
-                            (c?.name || '').toLowerCase() === clientDetails.name.toLowerCase()
-                    );
-                    if (exists) return safePrev;
-                    const newCustId =
-                        clientDetails.id !== 'NEW-CLIENT'
-                            ? clientDetails.id
-                            : generateDateBasedID('CUST', safePrev.length + 1);
-                    return [...safePrev, { ...clientDetails, id: newCustId }];
-                });
-            }
-
             setCurrentDoc(importedDoc);
             setSectionTitle(docType === 'Quotation' ? 'Quotations' : `${docType}s`);
-            setIsEditable(true);
+            setIsEditable(!callback);
             setView('editor');
-
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            showModal(`Imported ${docType} ${generatedDocNo} from Jarvis.`);
+
+            if (callback) {
+                setJarvisExportPending({ callback, document: importedDoc, requestId: generatedDocNo });
+            }
+            showModal(`${callback ? 'Saved' : 'Imported'} ${docType} ${generatedDocNo} in Ledger App.`);
         } catch (err) {
-            console.error('Failed to import ledger payload from URL hash:', err);
+            reportImportFailure(`Ledger App could not save the requested document: ${err.message || err}`);
         }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [isLoggedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        const pending = jarvisExportPending;
+        if (!pending || currentDoc.id !== pending.document.id) return;
+        if (jarvisExportStartedRef.current.has(pending.requestId)) return;
+        jarvisExportStartedRef.current.add(pending.requestId);
+
+        const exportPdf = async () => {
+            let pdfBase64;
+            try {
+                pdfBase64 = await createLedgerPdfBase64();
+                if (!pdfBase64) throw new Error('Ledger App produced an empty PDF.');
+            } catch (error) {
+                const message = `Ledger App saved document ${pending.document.documentDetails.docNo}, but its PDF export failed: ${error.message || error}`;
+                try {
+                    await sendJarvisCallback(pending.callback, {
+                        error: message,
+                        savedInLedger: true,
+                        document: pending.document,
+                    });
+                } catch (callbackError) {
+                    console.error('Failed to report Ledger PDF export error to Jarvis:', callbackError);
+                }
+                showModal(message);
+                setJarvisExportPending(null);
+                return;
+            }
+
+            try {
+                await sendJarvisCallback(pending.callback, {
+                    document: pending.document,
+                    pdfBase64,
+                });
+                showModal(`Ledger App saved and exported ${pending.document.documentDetails.docNo} for Jarvis.`);
+            } catch (error) {
+                console.error('Ledger App saved the document but could not return it to Jarvis:', error);
+                showModal(`Document ${pending.document.documentDetails.docNo} is saved in Ledger App, but Jarvis did not receive the PDF.`);
+            } finally {
+                setJarvisExportPending(null);
+            }
+        };
+
+        void exportPdf();
+    }, [jarvisExportPending, currentDoc.id, brandingSettings, showModal]);
 
 
     // File Handlers for Backup/Restore

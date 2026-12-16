@@ -1,16 +1,18 @@
-# React + Vite
+# Ledger App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Ledger App is the source of truth for customers, invoices, quotations, and receipts. Its customer and document lists are currently stored in the signed-in browser profile's `localStorage`; Firebase is used for authentication, not ledger-data synchronization.
 
-Currently, two official plugins are available:
+## Jarvis integration
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Jarvis sends document requests to the Ledger App import route. The app resolves the client against its saved customer list and rejects missing or ambiguous matches instead of creating a duplicate. It saves the document in the Ledger App, renders a PDF from the selected Ledger template, then returns the saved document and PDF through Jarvis's short-lived local callback. Jarvis only stores that returned PDF under `Documents/Jarvis Ledger`.
 
-## React Compiler
+The callback must remain restricted to `127.0.0.1` and the `/ledger-document` path. Do not send customer records or PDF data to another host. A receipt import requires explicit full-payment confirmation and one unpaid invoice for the matched customer; the invoice is marked paid and the receipt links to its number.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Use the same browser profile that contains the Ledger data and is signed into the app. If the Ledger data is in another browser profile or device, the current app has no cloud ledger API to fetch it.
 
-## Expanding the ESLint configuration
+## Development
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `npm run dev` starts the Vite development server.
+- `npm run test` runs Ledger import matching and receipt-source tests.
+- `npm run lint` checks the source.
+- `npm run build` creates the production bundle.
