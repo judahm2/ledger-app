@@ -21,6 +21,32 @@ test('matches an existing customer using Ledger customer data', () => {
     assert.equal(result.error, '');
 });
 
+test('prefers the exact saved company over a different contact-name match', () => {
+    const requestedCompany = {
+        id: 'CUST-42',
+        name: 'Taylor Example',
+        company: 'Example Studio',
+        email: 'billing@example.test',
+        address: 'Ledger address',
+    };
+    const otherCustomer = {
+        id: 'CUST-99',
+        name: 'Taylor Example',
+        company: 'Taylor Consulting',
+        email: 'taylor@consulting.test',
+        address: 'Other Ledger address',
+    };
+
+    const result = matchExistingLedgerCustomer(
+        { id: 'NEW-CLIENT', name: 'Taylor Example', company: 'Example Studio' },
+        [otherCustomer, requestedCompany],
+    );
+
+    assert.equal(result.customer, requestedCompany);
+    assert.equal(result.customer.address, 'Ledger address');
+    assert.equal(result.error, '');
+});
+
 test('rejects ambiguous client name instead of selecting or creating a customer', () => {
     const result = matchExistingLedgerCustomer(
         { id: 'NEW-CLIENT', name: 'Example Studio' },

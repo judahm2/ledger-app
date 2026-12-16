@@ -16,6 +16,15 @@ export function matchExistingLedgerCustomer(incoming, customers) {
         if (result) return result;
     }
 
+    const company = normalizeText(incoming?.company);
+    if (company) {
+        const result = matchAtTier(
+            (customer) => normalizeText(customer.company) === company,
+            'company',
+        );
+        if (result) return result;
+    }
+
     const email = normalizeText(incoming?.email);
     if (email) {
         const result = matchAtTier((customer) => normalizeText(customer.email) === email, 'email');
@@ -28,11 +37,11 @@ export function matchExistingLedgerCustomer(incoming, customers) {
         if (result) return result;
     }
 
-    const names = new Set([normalizeText(incoming?.name), normalizeText(incoming?.company)].filter(Boolean));
-    if (names.size) {
+    const name = normalizeText(incoming?.name);
+    if (name) {
         const result = matchAtTier(
-            (customer) => names.has(normalizeText(customer.name)) || names.has(normalizeText(customer.company)),
-            'name or company',
+            (customer) => name === normalizeText(customer.name) || name === normalizeText(customer.company),
+            'name',
         );
         if (result) return result;
     }
