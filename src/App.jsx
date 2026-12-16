@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import html2pdf from 'html2pdf.js';
 import { resolveLedgerCustomer, resolveUnpaidInvoice } from './ledgerImport.js';
+import { normalizeOklchColors } from './pdfColors.js';
 
 // --- 1. FIREBASE & AUTH CONFIGURATION (Client-side) ---
 const firebaseConfig = {
@@ -118,9 +119,32 @@ const createLedgerPdfBase64 = async () => {
     if (!source) throw new Error('Ledger App could not find the document print view.');
 
     const printable = source.cloneNode(true);
+    const sourceElements = [source, ...source.querySelectorAll('*')];
+    const printableElements = [printable, ...printable.querySelectorAll('*')];
+
+    sourceElements.forEach((sourceElement, index) => {
+        const printableElement = printableElements[index];
+        const computedStyle = window.getComputedStyle(sourceElement);
+        for (let styleIndex = 0; styleIndex < computedStyle.length; styleIndex += 1) {
+            const property = computedStyle.item(styleIndex);
+            const value = computedStyle.getPropertyValue(property);
+            printableElement.style.setProperty(property, normalizeOklchColors(value));
+        }
+
+        if (sourceElement instanceof HTMLInputElement && printableElement instanceof HTMLInputElement) {
+            printableElement.value = sourceElement.value;
+            printableElement.checked = sourceElement.checked;
+        } else if (sourceElement instanceof HTMLTextAreaElement && printableElement instanceof HTMLTextAreaElement) {
+            printableElement.value = sourceElement.value;
+        } else if (sourceElement instanceof HTMLSelectElement && printableElement instanceof HTMLSelectElement) {
+            printableElement.value = sourceElement.value;
+        }
+    });
+
     Array.from(printable.querySelectorAll('*'))
         .filter((element) => element.classList.contains('print:hidden'))
         .forEach((element) => element.remove());
+    [printable, ...printable.querySelectorAll('*')].forEach((element) => element.removeAttribute('class'));
     Object.assign(printable.style, {
         position: 'fixed',
         left: '-10000px',
