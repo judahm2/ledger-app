@@ -122,14 +122,18 @@ const createLedgerPdfBase64 = async () => {
     const sourceElements = [source, ...source.querySelectorAll('*')];
     const printableElements = [printable, ...printable.querySelectorAll('*')];
 
-    sourceElements.forEach((sourceElement, index) => {
+    await Promise.all(sourceElements.map(async (sourceElement, index) => {
         const printableElement = printableElements[index];
         const computedStyle = window.getComputedStyle(sourceElement);
+        const properties = [];
         for (let styleIndex = 0; styleIndex < computedStyle.length; styleIndex += 1) {
-            const property = computedStyle.item(styleIndex);
-            const value = computedStyle.getPropertyValue(property);
-            printableElement.style.setProperty(property, normalizePdfColors(value));
+            properties.push(computedStyle.item(styleIndex));
         }
+        const normalizedStyles = await Promise.all(properties.map(async (property) => [
+            property,
+            await normalizePdfColors(computedStyle.getPropertyValue(property)),
+        ]));
+        normalizedStyles.forEach(([property, value]) => printableElement.style.setProperty(property, value));
 
         if (sourceElement instanceof HTMLInputElement && printableElement instanceof HTMLInputElement) {
             printableElement.value = sourceElement.value;
@@ -139,7 +143,7 @@ const createLedgerPdfBase64 = async () => {
         } else if (sourceElement instanceof HTMLSelectElement && printableElement instanceof HTMLSelectElement) {
             printableElement.value = sourceElement.value;
         }
-    });
+    }));
 
     Array.from(printable.querySelectorAll('*'))
         .filter((element) => element.classList.contains('print:hidden'))
@@ -1523,7 +1527,7 @@ const statusBadgeClass = (status) =>
     : status === 'Pending' ? 'bg-yellow-100 text-yellow-800'
     : 'bg-gray-100 text-gray-700';
 
-const DocumentListView = ({ sectionTitle, docs, customers, onOpenDoc, onOpenCustomer, onNew, onOpenMenu, brandingSettings }) => {
+const DocumentListView = ({ sectionTitle, docs, customers, onOpenDoc, onOpenCustomer, onDeleteCustomer, onNew, onOpenMenu, brandingSettings }) => {
     const { primaryColor, accentColor } = brandingSettings;
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
@@ -1624,6 +1628,7 @@ const DocumentListView = ({ sectionTitle, docs, customers, onOpenDoc, onOpenCust
                                     <th className="px-4 py-3 text-left">Company</th>
                                     <th className="px-4 py-3 text-left">Phone</th>
                                     <th className="px-4 py-3 text-left">Email</th>
+                                    <th className="px-4 py-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
@@ -1634,10 +1639,24 @@ const DocumentListView = ({ sectionTitle, docs, customers, onOpenDoc, onOpenCust
                                         <td className="px-4 py-3">{c.company}</td>
                                         <td className="px-4 py-3">{c.phone}</td>
                                         <td className="px-4 py-3">{c.email}</td>
+                                        <td className="px-4 py-3 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    onDeleteCustomer(c.id);
+                                                }}
+                                                className="inline-flex items-center justify-center rounded-md p-2 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                                title={`Delete ${c.company || c.name || c.id}`}
+                                                aria-label={`Delete customer ${c.company || c.name || c.id}`}
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))}
                                 {visibleCustomers.length === 0 && (
-                                    <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">No customers found.</td></tr>
+                                    <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-400">No customers found.</td></tr>
                                 )}
                             </tbody>
                         </table>
@@ -2222,6 +2241,23 @@ const App = () => {
         }
     };
 
+    const handleDeleteCustomer = (customerId) => {
+        const customer = customerList.find((entry) => entry.id === customerId);
+        if (!customer) {
+            showModal('Customer could not be found. Refresh the customer list and try again.');
+            return;
+        }
+
+        const customerName = customer.company || customer.name || customer.id;
+        const confirmed = window.confirm(
+            `Remove ${customerName} from the customer list? Saved invoices, quotations, and receipts will not be deleted.`,
+        );
+        if (!confirmed) return;
+
+        setCustomerList((previousCustomers) => previousCustomers.filter((entry) => entry.id !== customerId));
+        showModal(`${customerName} was removed from the customer list. Saved documents were kept.`);
+    };
+
     const handleLogin = async (e) => {
         e.preventDefault();
         setLoginError('');
@@ -2786,6 +2822,7 @@ const App = () => {
                         customers={customerList}
                         onOpenDoc={loadDocumentFromLedger}
                         onOpenCustomer={loadCustomerFromList}
+                        onDeleteCustomer={handleDeleteCustomer}
                         onNew={handleNewDocument}
                         onOpenMenu={() => setIsSidebarOpen(true)}
                         brandingSettings={brandingSettings}

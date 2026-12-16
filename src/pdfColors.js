@@ -1,79 +1,111 @@
-const NUMBER = '[+-]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:e[+-]?\\d+)?';
-const OKLCH_PATTERN = new RegExp(
-    `oklch\\(\\s*(${NUMBER}%?)\\s+(${NUMBER}%?)\\s+(${NUMBER})(deg|rad|grad|turn)?(?:\\s*\\/\\s*(${NUMBER}%?))?\\s*\\)`,
-    'gi',
-);
-const OKLAB_PATTERN = new RegExp(
-    `oklab\\(\\s*(${NUMBER}%?)\\s+(${NUMBER}%?)\\s+(${NUMBER}%?)(?:\\s*\\/\\s*(${NUMBER}%?))?\\s*\\)`,
-    'gi',
-);
+const colorCache = new Map();
+let colorCanvas;
+let colorContext;
 
-const parsePercentOrNumber = (value) => {
-    const number = Number.parseFloat(value);
-    return value.endsWith('%') ? number / 100 : number;
+const findFunction = (value, start) => {
+    let nameEnd = start;
+    while (nameEnd < value.length && /[a-z\d_-]/i.test(value[nameEnd])) {
+        nameEnd += 1;
+    }
+    if (nameEnd === start || value[nameEnd] !== '(') return null;
+
+    let depth = 0;
+    let quote = null;
+    for (let index = nameEnd; index < value.length; index += 1) {
+        const character = value[index];
+        if (quote) {
+            if (character === '\\') index += 1;
+            else if (character === quote) quote = null;
+            continue;
+        }
+        if (character === '"' || character === "'") {
+            quote = character;
+        } else if (character === '(') {
+            depth += 1;
+        } else if (character === ')') {
+            depth -= 1;
+            if (depth === 0) {
+                return {
+                    name: value.slice(start, nameEnd),
+                    content: value.slice(nameEnd + 1, index),
+                    end: index + 1,
+                };
+            }
+        }
+    }
+    return null;
 };
 
-const convertOklabToRgb = (lightness, a, b, alphaValue) => {
-    const alpha = alphaValue ? parsePercentOrNumber(alphaValue) : 1;
+const renderColorToRgb = async (color) => {
+    if (!colorCache.has(color)) {
+        colorCache.set(color, (async () => {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="${color.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"/></svg>`;
+            const image = new Image();
+            image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+            await image.decode();
 
-    const lightnessRoot = lightness + 0.3963377774 * a + 0.2158037573 * b;
-    const greenRoot = lightness - 0.1055613458 * a - 0.0638541728 * b;
-    const blueRoot = lightness - 0.0894841775 * a - 1.291485548 * b;
-    const l = lightnessRoot ** 3;
-    const m = greenRoot ** 3;
-    const s = blueRoot ** 3;
-    const linearChannels = [
-        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-    ];
-    const channels = linearChannels.map((channel) => {
-        const encoded = channel <= 0.0031308
-            ? 12.92 * channel
-            : 1.055 * channel ** (1 / 2.4) - 0.055;
-        return Math.round(Math.min(1, Math.max(0, encoded)) * 255);
-    });
+            if (!colorCanvas) {
+                colorCanvas = document.createElement('canvas');
+                colorCanvas.width = 1;
+                colorCanvas.height = 1;
+                colorContext = colorCanvas.getContext('2d', { willReadFrequently: true });
+                if (!colorContext) throw new Error('Ledger could not create a canvas to normalize PDF colors.');
+            }
+            colorContext.clearRect(0, 0, 1, 1);
+            colorContext.drawImage(image, 0, 0);
+            const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
+            return alpha === 255
+                ? `rgb(${red}, ${green}, ${blue})`
+                : `rgba(${red}, ${green}, ${blue}, ${Number((alpha / 255).toFixed(3))})`;
+        })());
+    }
 
-    return alpha < 1
-        ? `rgba(${channels.join(', ')}, ${Math.min(1, Math.max(0, alpha))})`
-        : `rgb(${channels.join(', ')})`;
+    return colorCache.get(color);
 };
 
-const parseOklabAxis = (value) => value.endsWith('%')
-    ? (Number.parseFloat(value) / 100) * 0.4
-    : Number.parseFloat(value);
+const normalizeCssValue = async (value) => {
+    let result = '';
+    let quote = null;
 
-export function normalizePdfColors(value) {
-    const normalized = String(value || '').replace(
-        OKLCH_PATTERN,
-        (_match, lightnessValue, chromaValue, hueValue, hueUnit = 'deg', alpha) => {
-            const lightness = parsePercentOrNumber(lightnessValue);
-            const chroma = chromaValue.endsWith('%')
-                ? (Number.parseFloat(chromaValue) / 100) * 0.4
-                : Number.parseFloat(chromaValue);
-            const rawHue = Number.parseFloat(hueValue);
-            const hue = hueUnit === 'rad'
-                ? rawHue
-                : hueUnit === 'grad'
-                  ? (rawHue * Math.PI) / 200
-                  : ((rawHue * (hueUnit === 'turn' ? 360 : 1)) * Math.PI) / 180;
-            return convertOklabToRgb(
-                lightness,
-                chroma * Math.cos(hue),
-                chroma * Math.sin(hue),
-                alpha,
-            );
-        },
-    );
+    for (let index = 0; index < value.length;) {
+        const character = value[index];
+        if (quote) {
+            result += character;
+            if (character === '\\' && index + 1 < value.length) {
+                result += value[index + 1];
+                index += 2;
+            } else {
+                if (character === quote) quote = null;
+                index += 1;
+            }
+            continue;
+        }
+        if (character === '"' || character === "'") {
+            quote = character;
+            result += character;
+            index += 1;
+            continue;
+        }
 
-    return normalized.replace(
-        OKLAB_PATTERN,
-        (_match, lightnessValue, aValue, bValue, alpha) =>
-            convertOklabToRgb(
-                parsePercentOrNumber(lightnessValue),
-                parseOklabAxis(aValue),
-                parseOklabAxis(bValue),
-                alpha,
-            ),
-    );
+        const fn = /[a-z_-]/i.test(character) ? findFunction(value, index) : null;
+        if (!fn) {
+            result += character;
+            index += 1;
+            continue;
+        }
+
+        const expression = value.slice(index, fn.end);
+        if (globalThis.CSS?.supports?.('color', expression)) {
+            result += await renderColorToRgb(expression);
+        } else {
+            result += `${fn.name}(${await normalizeCssValue(fn.content)})`;
+        }
+        index = fn.end;
+    }
+
+    return result;
+};
+
+export async function normalizePdfColors(value) {
+    return normalizeCssValue(String(value || ''));
 }
