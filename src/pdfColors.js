@@ -3,26 +3,18 @@ const OKLCH_PATTERN = new RegExp(
     `oklch\\(\\s*(${NUMBER}%?)\\s+(${NUMBER}%?)\\s+(${NUMBER})(deg|rad|grad|turn)?(?:\\s*\\/\\s*(${NUMBER}%?))?\\s*\\)`,
     'gi',
 );
+const OKLAB_PATTERN = new RegExp(
+    `oklab\\(\\s*(${NUMBER}%?)\\s+(${NUMBER}%?)\\s+(${NUMBER}%?)(?:\\s*\\/\\s*(${NUMBER}%?))?\\s*\\)`,
+    'gi',
+);
 
 const parsePercentOrNumber = (value) => {
     const number = Number.parseFloat(value);
     return value.endsWith('%') ? number / 100 : number;
 };
 
-const convertOklchToRgb = (lightnessValue, chromaValue, hueValue, hueUnit, alphaValue) => {
-    const lightness = parsePercentOrNumber(lightnessValue);
-    const chroma = chromaValue.endsWith('%')
-        ? (Number.parseFloat(chromaValue) / 100) * 0.4
-        : Number.parseFloat(chromaValue);
-    const rawHue = Number.parseFloat(hueValue);
-    const hue = hueUnit === 'rad'
-        ? rawHue
-        : hueUnit === 'grad'
-          ? (rawHue * Math.PI) / 200
-          : ((rawHue * (hueUnit === 'turn' ? 360 : 1)) * Math.PI) / 180;
+const convertOklabToRgb = (lightness, a, b, alphaValue) => {
     const alpha = alphaValue ? parsePercentOrNumber(alphaValue) : 1;
-    const a = chroma * Math.cos(hue);
-    const b = chroma * Math.sin(hue);
 
     const lightnessRoot = lightness + 0.3963377774 * a + 0.2158037573 * b;
     const greenRoot = lightness - 0.1055613458 * a - 0.0638541728 * b;
@@ -47,10 +39,41 @@ const convertOklchToRgb = (lightnessValue, chromaValue, hueValue, hueUnit, alpha
         : `rgb(${channels.join(', ')})`;
 };
 
-export function normalizeOklchColors(value) {
-    return String(value || '').replace(
+const parseOklabAxis = (value) => value.endsWith('%')
+    ? (Number.parseFloat(value) / 100) * 0.4
+    : Number.parseFloat(value);
+
+export function normalizePdfColors(value) {
+    const normalized = String(value || '').replace(
         OKLCH_PATTERN,
-        (_match, lightness, chroma, hue, hueUnit = 'deg', alpha) =>
-            convertOklchToRgb(lightness, chroma, hue, hueUnit, alpha),
+        (_match, lightnessValue, chromaValue, hueValue, hueUnit = 'deg', alpha) => {
+            const lightness = parsePercentOrNumber(lightnessValue);
+            const chroma = chromaValue.endsWith('%')
+                ? (Number.parseFloat(chromaValue) / 100) * 0.4
+                : Number.parseFloat(chromaValue);
+            const rawHue = Number.parseFloat(hueValue);
+            const hue = hueUnit === 'rad'
+                ? rawHue
+                : hueUnit === 'grad'
+                  ? (rawHue * Math.PI) / 200
+                  : ((rawHue * (hueUnit === 'turn' ? 360 : 1)) * Math.PI) / 180;
+            return convertOklabToRgb(
+                lightness,
+                chroma * Math.cos(hue),
+                chroma * Math.sin(hue),
+                alpha,
+            );
+        },
+    );
+
+    return normalized.replace(
+        OKLAB_PATTERN,
+        (_match, lightnessValue, aValue, bValue, alpha) =>
+            convertOklabToRgb(
+                parsePercentOrNumber(lightnessValue),
+                parseOklabAxis(aValue),
+                parseOklabAxis(bValue),
+                alpha,
+            ),
     );
 }

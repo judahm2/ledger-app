@@ -6,7 +6,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import html2pdf from 'html2pdf.js';
 import { resolveLedgerCustomer, resolveUnpaidInvoice } from './ledgerImport.js';
-import { normalizeOklchColors } from './pdfColors.js';
+import { normalizePdfColors } from './pdfColors.js';
 
 // --- 1. FIREBASE & AUTH CONFIGURATION (Client-side) ---
 const firebaseConfig = {
@@ -128,7 +128,7 @@ const createLedgerPdfBase64 = async () => {
         for (let styleIndex = 0; styleIndex < computedStyle.length; styleIndex += 1) {
             const property = computedStyle.item(styleIndex);
             const value = computedStyle.getPropertyValue(property);
-            printableElement.style.setProperty(property, normalizeOklchColors(value));
+            printableElement.style.setProperty(property, normalizePdfColors(value));
         }
 
         if (sourceElement instanceof HTMLInputElement && printableElement instanceof HTMLInputElement) {
