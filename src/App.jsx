@@ -5,7 +5,7 @@ import { LogIn, FileText, Settings, Download, Upload, Plus, Search, Calendar, Do
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import html2pdf from 'html2pdf.js';
-import { matchExistingLedgerCustomer, resolveUnpaidInvoice } from './ledgerImport.js';
+import { resolveLedgerCustomer, resolveUnpaidInvoice } from './ledgerImport.js';
 
 // --- 1. FIREBASE & AUTH CONFIGURATION (Client-side) ---
 const firebaseConfig = {
@@ -2300,24 +2300,22 @@ const App = () => {
                 return;
             }
 
-            const requiresExistingClient = incoming.requireExistingClient === true || Boolean(callback);
-            const clientMatch = matchExistingLedgerCustomer(incoming.clientDetails || {}, customerList);
-            if (clientMatch.error && clientMatch.error.startsWith('More than one')) {
-                reportImportFailure(`${clientMatch.error} No document was created.`);
+            const requiresExistingClient = incoming.requireExistingClient === true;
+            const allowNewClient = incoming.allowNewClient === true;
+            const clientResolution = resolveLedgerCustomer(
+                incoming.clientDetails || {},
+                customerList,
+                {
+                    requireExistingClient: requiresExistingClient,
+                    allowNewClient,
+                    documentType: docType,
+                },
+            );
+            if (clientResolution.error) {
+                reportImportFailure(clientResolution.error);
                 return;
             }
-            if (requiresExistingClient && !clientMatch.customer) {
-                reportImportFailure(clientMatch.error);
-                return;
-            }
-
-            let clientDetails = clientMatch.customer
-                ? { ...clientMatch.customer }
-                : {
-                      ...initialClient,
-                      ...(incoming.clientDetails || {}),
-                      id: incoming.clientDetails?.id || 'NEW-CLIENT',
-                  };
+            let clientDetails = { ...clientResolution.customer };
             let receiptSource = null;
             if (docType === 'Receipt') {
                 if (incoming.paymentConfirmed !== true) {
@@ -2366,12 +2364,6 @@ const App = () => {
                 return;
             }
 
-            if (!clientMatch.customer && !requiresExistingClient && clientDetails.name && clientDetails.name !== 'New Client Name') {
-                const newCustomerId = generateDateBasedID('CUST', customerList.length + 1);
-                clientDetails = { ...clientDetails, id: newCustomerId };
-                setCustomerList((previous) => [...(Array.isArray(previous) ? previous : []), clientDetails]);
-            }
-
             const existingDocs = Array.isArray(documentLedger) ? documentLedger : [];
             const nextSeq =
                 existingDocs.reduce((max, document) => Math.max(max, getSequenceFromDocNo(document?.documentDetails?.docNo)), 0) + 1;
@@ -2381,6 +2373,17 @@ const App = () => {
             if (existingDocs.some((document) => document?.documentDetails?.docNo === generatedDocNo)) {
                 reportImportFailure(`Ledger document number ${generatedDocNo} already exists. No document was created.`);
                 return;
+            }
+
+            if (clientResolution.isNew) {
+                let customerSequence = customerList.length + 1;
+                let newCustomerId = generateDateBasedID('CUST', customerSequence);
+                while (customerList.some((customer) => String(customer?.id || '') === newCustomerId)) {
+                    customerSequence += 1;
+                    newCustomerId = generateDateBasedID('CUST', customerSequence);
+                }
+                clientDetails = { ...clientDetails, id: newCustomerId };
+                setCustomerList((previous) => [...(Array.isArray(previous) ? previous : []), clientDetails]);
             }
 
             const today = new Date().toISOString().split('T')[0];

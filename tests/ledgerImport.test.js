@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchExistingLedgerCustomer, resolveUnpaidInvoice } from '../src/ledgerImport.js';
+import { matchExistingLedgerCustomer, resolveLedgerCustomer, resolveUnpaidInvoice } from '../src/ledgerImport.js';
 
 test('matches an existing customer using Ledger customer data', () => {
     const savedCustomer = {
@@ -65,6 +65,51 @@ test('rejects an unmatched client without creating a Ledger customer', () => {
 
     assert.equal(result.customer, null);
     assert.match(result.error, /No exact saved Ledger customer/);
+});
+
+test('allows an explicitly supplied new contact and company to be added to Ledger', () => {
+    const result = resolveLedgerCustomer(
+        {
+            id: 'NEW-CLIENT',
+            name: 'Mrs H A Nkuna',
+            company: 'Royal Social Services and Wellness Centre',
+            email: 'office@example.test',
+        },
+        [],
+        { allowNewClient: true, documentType: 'Quotation' },
+    );
+
+    assert.equal(result.isNew, true);
+    assert.equal(result.error, '');
+    assert.equal(result.customer.id, 'NEW-CLIENT');
+    assert.equal(result.customer.name, 'Mrs H A Nkuna');
+    assert.equal(result.customer.company, 'Royal Social Services and Wellness Centre');
+});
+
+test('does not create a new customer without explicit permission or both identity fields', () => {
+    assert.match(
+        resolveLedgerCustomer(
+            { name: 'Mrs H A Nkuna', company: 'Royal Social Services' },
+            [],
+        ).error,
+        /provide the contact and company details/,
+    );
+    assert.match(
+        resolveLedgerCustomer(
+            { name: 'Mrs H A Nkuna', company: '' },
+            [],
+            { allowNewClient: true },
+        ).error,
+        /provide both a contact name and company name/,
+    );
+    assert.match(
+        resolveLedgerCustomer(
+            { name: 'Mrs H A Nkuna', company: 'Royal Social Services' },
+            [],
+            { allowNewClient: true, documentType: 'Receipt' },
+        ).error,
+        /existing Ledger customer/,
+    );
 });
 
 test('resolves a receipt to one unpaid invoice belonging to the matched Ledger customer', () => {

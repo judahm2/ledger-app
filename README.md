@@ -4,7 +4,7 @@ Ledger App is the source of truth for customers, invoices, quotations, and recei
 
 ## Jarvis integration
 
-Jarvis sends document requests to the Ledger App import route. The app resolves the client against its saved customer list and rejects missing or ambiguous matches instead of creating a duplicate. It saves the document in the Ledger App, renders a PDF from the selected Ledger template, then returns the saved document and PDF through Jarvis's short-lived local callback. Jarvis only stores that returned PDF under `Documents/Jarvis Ledger`.
+Jarvis sends document requests to the Ledger App import route. The app reuses an exact saved customer match; if there is no match, it adds a new customer only when the request explicitly includes both a contact name and company. Ambiguous matches are rejected instead of creating a duplicate. It saves the document in the Ledger App, renders a PDF from the selected Ledger template, then returns the saved document and PDF through Jarvis's short-lived local callback. Jarvis only stores that returned PDF under `Documents/Jarvis Ledger`. Requests can contain multiple explicitly priced line items and a VAT rate, including 0%.
 
 The callback must remain restricted to `127.0.0.1` and the `/ledger-document` path. Do not send customer records or PDF data to another host. A receipt import requires explicit full-payment confirmation and one unpaid invoice for the matched customer; the invoice is marked paid and the receipt links to its number.
 

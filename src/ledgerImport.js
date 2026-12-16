@@ -53,6 +53,52 @@ export function matchExistingLedgerCustomer(incoming, customers) {
     };
 }
 
+export function resolveLedgerCustomer(
+    incoming,
+    customers,
+    { requireExistingClient = false, allowNewClient = false, documentType = 'Invoice' } = {},
+) {
+    const match = matchExistingLedgerCustomer(incoming, customers);
+    if (match.customer) {
+        return { customer: match.customer, isNew: false, error: '' };
+    }
+    if (match.error.startsWith('More than one')) {
+        return { customer: null, isNew: false, error: `${match.error} No document was created.` };
+    }
+    if (requireExistingClient) {
+        return { customer: null, isNew: false, error: `${match.error} No document was created.` };
+    }
+    if (!allowNewClient) {
+        return {
+            customer: null,
+            isNew: false,
+            error: `${match.error} If this is a new client, provide the contact and company details in the request.`,
+        };
+    }
+    if (documentType === 'Receipt') {
+        return {
+            customer: null,
+            isNew: false,
+            error: 'A receipt must use an existing Ledger customer with a saved unpaid invoice.',
+        };
+    }
+
+    const name = String(incoming?.name || '').trim();
+    const company = String(incoming?.company || '').trim();
+    if (!name || !company || name === 'New Client Name' || company === 'Client Company (Optional)') {
+        return {
+            customer: null,
+            isNew: false,
+            error: 'To add a new Ledger customer, provide both a contact name and company name. No document was created.',
+        };
+    }
+    return {
+        customer: { ...incoming, name, company, id: 'NEW-CLIENT' },
+        isNew: true,
+        error: '',
+    };
+}
+
 export function resolveUnpaidInvoice(sourceDocumentNo, customer, documents) {
     const customerId = String(customer?.id || '');
     const invoicesForCustomer = (Array.isArray(documents) ? documents : []).filter(
